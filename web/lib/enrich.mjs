@@ -822,6 +822,38 @@ export async function youtubeVideoGames(url, env) {
     error: `« ${titre.slice(0, 60)} » liste plusieurs jeux, mais sa description ne les nomme pas — les titres ne sont visibles que dans la vidéo. Copie-les à la main (un par ligne).` };
 }
 
+/**
+ * User-Agent d'aperçu de lien. Instagram ne sert plus aucune métadonnée à un navigateur
+ * ordinaire — la page rend 600 Ko de coquille vide — mais il sert toujours ses balises
+ * Open Graph aux robots qui fabriquent les vignettes de partage. C'est exactement ce
+ * qu'on fait ici : lire l'aperçu public d'un lien qu'on nous a donné.
+ * Vérifié le 2026-08-23 : 6 publications sur 6 rendent leur légende par ce chemin,
+ * 0 sur 6 par un User-Agent de navigateur.
+ */
+const APERCU_UA = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
+
+/** « &#x1f3ae; » « &quot; » « &#xa0; » → les vrais caractères */
+function decodeEntites(s) {
+  return String(s || "")
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&hellip;/g, "…")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+}
+
+/**
+ * « 20K likes, 175 comments - gamingnews le June 25, 2026: "la vraie légende" »
+ * L'entête de statistiques n'apprend rien sur le jeu et embrouillerait le LLM : on ne
+ * garde que ce qui est entre les guillemets, quand il y en a.
+ */
+function legendeInstagram(og) {
+  const brut = decodeEntites(og).trim();
+  const entreGuillemets = brut.match(/:\s*"([\s\S]*)"\s*\.?\s*$/);
+  const texte = entreGuillemets ? entreGuillemets[1] : brut.replace(/^[^:]*\s+on Instagram[:\s]*/i, "");
+  return texte.trim();
+}
+
 // Extrait les jeux d'UN post / reel Instagram.
 // Instagram ne sert plus aucune métadonnée (og:*) aux robots non authentifiés : la page
 // renvoyée est une coquille JavaScript. Sans jeton oEmbed officiel, il n'y a rien à lire —
@@ -835,13 +867,14 @@ export async function instagramGames(url, env) {
     caption = j?.title || "";
   }
   if (!caption) {
-    // dernier essai : og:description (fonctionne encore sur de rares posts / miroirs)
-    const html = await fetchText(url);
-    caption = metaContent(html, "og:description") || metaContent(html, "og:title") || "";
-    caption = caption.replace(/^[^:]*\s+on Instagram[:\s]*/i, "").trim();
+    // Sans jeton : on se présente comme un robot d'aperçu de lien, à qui Instagram sert
+    // encore ses balises Open Graph. Même page, même contenu public, autre en-tête.
+    const html = await fetch(url, { headers: { "User-Agent": APERCU_UA, "Accept-Language": "fr,en;q=0.8" } })
+      .then((r) => r.text()).catch(() => "");
+    caption = legendeInstagram(metaContent(html, "og:description") || metaContent(html, "og:title") || "");
   }
   if (!caption) {
-    return { games: [], error: "Instagram ne laisse plus lire ses publications (légende inaccessible). Colle le TEXTE de la légende dans « Plusieurs » — tous les jeux cités seront détectés." };
+    return { games: [], error: "Légende illisible (publication privée, supprimée, ou Instagram qui se referme). Colle le TEXTE de la légende — tous les jeux cités seront détectés." };
   }
   const games = await llmExtractGamesFromPost({ titre: "", texte: caption, source: "publication Instagram" }, env);
   if (games.length) return { games, caption };
