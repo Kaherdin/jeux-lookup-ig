@@ -10,6 +10,7 @@ import { fetchPsnLibrary } from "@/lib/psn";
 import { fetchSteamLibrary } from "@/lib/steam";
 import { enrichGame, detectAnything, igdbDiscover } from "@/lib/enrich.mjs";
 import { envApis } from "@/lib/api-env.mjs";
+import { recPourRescan } from "@/lib/game-row.mjs";
 import { getCatalogue, getOwnedTitles } from "@/lib/store";
 import { proposer, tropPeu } from "@/lib/selection";
 import { CATEGORIES, PLATEFORME_BY_KEY } from "@/lib/categories";
@@ -278,9 +279,7 @@ export const addBatch = openActionClient
   });
 
 // re-enrichit un jeu existant (comble les infos manquantes)
-function rescanRec(g: { titre: string; steamAppId: string | null; genre: string | null; univers: string | null; nbJoueurs: string | null; reel: string | null; createur: string | null; ajouteLe: string | null }) {
-  return { titre: g.titre, steamAppId: g.steamAppId, genre: g.genre, univers: g.univers, nbJoueurs: g.nbJoueurs, reel: g.reel, createur: g.createur, ajouteLe: g.ajouteLe };
-}
+const rescanRec = recPourRescan;
 
 export const rescanGame = authActionClient
   .inputSchema(z.object({ slug: z.string(), titre: z.string() }))
@@ -295,9 +294,15 @@ export const rescanGame = authActionClient
     return { titre: enriched.titre };
   });
 
+/**
+ * Rescanner une liste ENTIÈRE : un appel IA et une série d'appels d'API par jeu. Réservé
+ * aux admins du catalogue — un pote invité rescanne un jeu à la fois, et les gros
+ * volumes passent par /admin, qui avance par lots.
+ */
 export const rescanList = authActionClient
   .inputSchema(z.object({ slug: z.string() }))
   .action(async ({ parsedInput: { slug }, ctx }) => {
+    assertAdmin(ctx.user);
     if (!(await allow("heavy", `u:${ctx.user.id}`))) throw new Error("Rescan de liste limité — réessaie dans quelques minutes.");
     const list = await assertCanManage(slug, ctx.user);
     const games = await prisma.game.findMany({ where: { items: { some: { listId: list.id } } } });

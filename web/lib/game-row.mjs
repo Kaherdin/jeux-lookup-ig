@@ -1,3 +1,15 @@
+/**
+ * Ce qu'on redonne à enrichGame pour rescanner une fiche : son identité (titre, appid
+ * Steam) et ce qu'aucune API ne sait retrouver (genre/univers saisis, lien du reel,
+ * auteur, date d'ajout). Tout le reste est recalculé.
+ */
+export function recPourRescan(g) {
+  return {
+    titre: g.titre, steamAppId: g.steamAppId, genre: g.genre, univers: g.univers,
+    nbJoueurs: g.nbJoueurs, reel: g.reel, createur: g.createur, ajouteLe: g.ajouteLe,
+  };
+}
+
 // mapping objet enrichi → colonnes de la table game (hors listId)
 export function toRow(g) {
   const num = (v) => (v == null || v === "" ? null : Number(v));

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
 import { toast } from "sonner";
-import { LogOut, User as UserIcon, RefreshCw, Loader2, Library, Gamepad2, Heart } from "lucide-react";
+import { LogOut, User as UserIcon, RefreshCw, Loader2, Library, Gamepad2, Heart, Shield } from "lucide-react";
 import { ouvrirMatchs } from "@/lib/matchs";
 import { signOut } from "@/lib/auth-client";
 import { rescanList, importSteam } from "@/app/actions/games";
@@ -13,11 +13,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 export function UserMenu({
-  user, rescanSlug, rescanName,
+  user, rescanSlug, rescanName, admin = false,
 }: {
   user: { name?: string | null; email?: string | null } | null;
   rescanSlug?: string;   // liste courante, si l'utilisateur a le droit de la modifier
   rescanName?: string;
+  /** admin du catalogue : rescan de liste entière et page /admin */
+  admin?: boolean;
 }) {
   const router = useRouter();
   // resynchro de la bibliothèque Steam directement depuis le menu : c'est le geste
@@ -67,7 +69,12 @@ export function UserMenu({
         <DropdownMenuItem asChild>
           <Link href="/compte"><Gamepad2 className="mr-2 h-4 w-4" /> Mon compte &amp; bibliothèques</Link>
         </DropdownMenuItem>
-        {rescanSlug && (
+        {admin && (
+          <DropdownMenuItem asChild>
+            <Link href="/admin"><Shield className="mr-2 h-4 w-4" /> Administration</Link>
+          </DropdownMenuItem>
+        )}
+        {admin && rescanSlug && (
           <DropdownMenuItem
             disabled={rescan.isPending}
             // le menu se referme au clic : la confirmation doit partir avant

@@ -524,8 +524,10 @@ export async function llmExtractGamesFromPost({ titre, texte, source }, env, { s
     system: `Tu extrais les JEUX VIDÉO réellement présentés dans une publication ${source}.
 RÈGLES :
 - Ne retiens que les jeux qui font l'objet de la publication (ceux montrés / listés / recommandés).
-- IGNORE : les liens promotionnels, les autres vidéos de la chaîne, les sponsors, les noms de chaînes,
-  de studios, de consoles, de logiciels, les hashtags de marque et les jeux cités en simple comparaison.
+- IGNORE : les liens promotionnels, les autres vidéos de la chaîne, les sponsors qui ne sont pas des jeux
+  (VPN, marques, éditeurs), les noms de chaînes, de studios, de consoles, de logiciels, les hashtags de
+  marque et les jeux cités en simple comparaison.
+- Un JEU sponsorisé qui fait partie de la sélection (« 2. Sponsored: Sol Mates ») est un jeu présenté : garde-le.
 - Rends les titres OFFICIELS exacts (corrige les abréviations : « BOTW » → « The Legend of Zelda: Breath of the Wild »).
 - Ordre d'apparition, sans doublon.
 Réponds UNIQUEMENT par un tableau JSON de chaînes. Aucun jeu → [].`,

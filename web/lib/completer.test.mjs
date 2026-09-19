@@ -3,7 +3,7 @@
 //
 // La promesse vérifiée : importer sa bibliothèque ne détruit JAMAIS ce que l'enrichissement
 // a trouvé. Elle ne fait que boucher les trous.
-import { completer } from './completer.mjs';
+import { completer, rafraichir } from './completer.mjs';
 import { toRow } from './game-row.mjs';
 
 let echecs = 0;
@@ -61,6 +61,16 @@ const ligneSteam = toRow({
   const maj = completer(nue, toRow({ titre: 'Jeu obscur' }));
   verifie('un false ou un 0 venus de toRow() ne s\'écrivent pas', !('dispo' in maj) && !('reducPct' in maj),
     Object.keys(maj).join(', '));
+}
+
+{
+  // rafraîchissement le jour où ITAD ne répond pas : note fraîche, prix d'hier conservé
+  const frais = toRow({ titre: 'Hades II', note: 93, prix: null, genre: 'Roguelike', dispo: false });
+  const maj = rafraichir(enrichie, frais);
+  verifie('rafraîchir : la valeur fraîche remplace l\'ancienne', maj.note === 93);
+  verifie('rafraîchir : une source muette n\'efface pas le prix connu', !('prix' in maj));
+  verifie('rafraîchir : les drapeaux recalculés suivent la donnée fraîche', maj.dispo === false);
+  verifie('rafraîchir : le titre et la date d\'ajout ne bougent pas', !('titre' in maj) && !('ajouteLe' in maj));
 }
 
 if (echecs) {

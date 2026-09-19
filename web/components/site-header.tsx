@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plus, Search, Library, Sparkles } from "lucide-react";
 import { getSession } from "@/lib/session";
+import { estAdmin } from "@/lib/admin";
 import { getPublicLists, getUserLists } from "@/lib/store";
 import { ThemeToggle } from "./theme-toggle";
 import { ListSwitcher } from "./list-switcher";
@@ -52,6 +53,7 @@ export async function SiteHeader({
             user={session?.user ?? null}
             rescanSlug={canEdit && currentSlug ? currentSlug : undefined}
             rescanName={currentName}
+            admin={estAdmin(session?.user)}
           />
         </div>
       </div>

@@ -30,3 +30,19 @@ export function completer(existant, entrant) {
   }
   return maj;
 }
+
+/**
+ * Ce qu'un RAFRAÎCHISSEMENT (enrichissement par lots) écrit sur une fiche : les valeurs
+ * fraîches, sauf là où la source n'a rien rendu. Un rafraîchissement le jour où ITAD ou
+ * IGDB ne répond pas ne doit pas effacer le prix ou la note connus la veille. Les drapeaux
+ * (dispo, bon plan…) sont recalculés et suivent donc toujours la donnée fraîche.
+ */
+export function rafraichir(existant, entrant) {
+  const maj = {};
+  for (const [k, v] of Object.entries(entrant)) {
+    if (INTOUCHABLES.has(k)) continue;
+    if (vide(v) && !vide(existant[k])) continue;
+    maj[k] = v;
+  }
+  return maj;
+}
