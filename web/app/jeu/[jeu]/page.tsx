@@ -4,6 +4,7 @@ import { ChevronLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getVisibleLists, getListsContaining, cleDe } from "@/lib/store";
 import { getSession } from "@/lib/session";
+import { estAdmin } from "@/lib/admin";
 import { slugifyTitle } from "@/lib/utils";
 import { SiteHeader } from "@/components/site-header";
 import { GameDetail } from "@/components/game-detail";
@@ -42,7 +43,7 @@ export default async function Page({ params }: { params: Promise<{ jeu: string }
         <Link href="/" className="mb-4 inline-flex items-center text-sm text-muted-foreground transition hover:text-foreground">
           <ChevronLeft className="mr-1 h-4 w-4" /> Tous les jeux
         </Link>
-        <GameDetail g={game as unknown as Game} slug="" canManage={!!session?.user}
+        <GameDetail g={game as unknown as Game} slug="" canManage={!!session?.user} admin={estAdmin(session?.user)}
           lists={lists.map((l) => ({ slug: l.slug, name: l.name }))} dansListes={dansListes} />
       </main>
     </>

@@ -1,6 +1,7 @@
 import { unstable_cache, revalidateTag } from "next/cache";
 import { prisma } from "./prisma";
 import { toRow } from "./game-row.mjs";
+import { completer } from "./completer.mjs";
 import { categorize } from "./categories";
 
 /**
@@ -92,18 +93,24 @@ async function ownedTitlesQuery(userId: string): Promise<string[]> {
 
 /** Marque des jeux comme possédés par un utilisateur, sans écraser les autres sources. */
 export async function marquerPossedes(userId: string, gameIds: string[], source: "psn" | "steam") {
-  let n = 0;
-  for (const gameId of gameIds) {
-    const actuel = await prisma.ownership.findUnique({ where: { userId_gameId: { userId, gameId } } });
-    const sources = [...new Set([...(actuel?.sources ?? []), source])];
-    await prisma.ownership.upsert({
-      where: { userId_gameId: { userId, gameId } },
-      create: { userId, gameId, sources },
-      update: { sources },
+  // groupé : une bibliothèque Steam de 1000 jeux, c'était 2000 requêtes à la file
+  const actuels = await prisma.ownership.findMany({ where: { userId, gameId: { in: gameIds } } });
+  const connus = new Set(actuels.map((o) => o.gameId));
+  const nouveaux = gameIds.filter((id) => !connus.has(id));
+  if (nouveaux.length) {
+    await prisma.ownership.createMany({
+      data: nouveaux.map((gameId) => ({ userId, gameId, sources: [source] })),
+      skipDuplicates: true,
     });
-    if (!actuel) n++;
   }
-  return n;
+  const sansSource = actuels.filter((o) => !o.sources.includes(source)).map((o) => o.gameId);
+  if (sansSource.length) {
+    await prisma.ownership.updateMany({
+      where: { userId, gameId: { in: sansSource } },
+      data: { sources: { push: source } },
+    });
+  }
+  return nouveaux.length;
 }
 
 export async function compterPossessions(userId: string, source?: "psn" | "steam") {
@@ -299,16 +306,31 @@ export async function linkGames(listId: string, gameIds: string[]) {
  * Ajoute des jeux enrichis : chacun entre au catalogue (ou y met à jour sa fiche),
  * puis est rattaché à la liste. Renvoie le nombre de jeux NOUVEAUX dans cette liste.
  */
-/** Verse des jeux au catalogue (création ou mise à jour) et renvoie leurs identifiants. */
+/**
+ * Verse une BIBLIOTHÈQUE (Steam, PlayStation) au catalogue et renvoie les identifiants.
+ * Un jeu inconnu y entre tel quel ; une fiche existante n'est que complétée — jamais
+ * écrasée (voir completer.mjs : une bibliothèque vidait les fiches enrichies).
+ */
 export async function upsertCatalogue(list: GameInput[]): Promise<string[]> {
-  const parCle = new Map(list.filter((g) => g.titre).map((g) => [cleDe(g.titre), g]));
-  const ids: string[] = [];
-  for (const [cle, g] of parCle) {
-    const data = { ...toRow(g), cle };
-    const jeu = await prisma.game.upsert({ where: { cle }, create: data, update: data });
-    ids.push(jeu.id);
+  const parCle = new Map(list.filter((g) => g.titre).map((g) => [cleDe(g.titre), { ...toRow(g), cle: cleDe(g.titre) }]));
+  const cles = [...parCle.keys()];
+  if (!cles.length) return [];
+
+  const existants = await prisma.game.findMany({ where: { cle: { in: cles } } });
+  const connus = new Map(existants.map((g) => [g.cle, g]));
+
+  const nouveaux = cles.filter((c) => !connus.has(c)).map((c) => parCle.get(c)!);
+  // skipDuplicates : un import concurrent qui crée la même fiche entre-temps n'est pas une erreur
+  if (nouveaux.length) await prisma.game.createMany({ data: nouveaux, skipDuplicates: true });
+
+  for (const g of existants) {
+    const maj = completer(g, parCle.get(g.cle)!);
+    if (Object.keys(maj).length) await prisma.game.update({ where: { id: g.id }, data: maj });
   }
-  return ids;
+
+  const ids = await prisma.game.findMany({ where: { cle: { in: cles } }, select: { id: true, cle: true } });
+  const parId = new Map(ids.map((r) => [r.cle, r.id]));
+  return cles.map((c) => parId.get(c)).filter((id): id is string => !!id);
 }
 
 export async function createGames(listId: string | null, list: GameInput[]) {

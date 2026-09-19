@@ -5,6 +5,7 @@ import { authActionClient, openActionClient } from "@/lib/safe-action";
 import { getListBySlug, gameExists, upsertGame, getTitles, getTitresCatalogue, createGames, upsertCatalogue, marquerPossedes, createList, removeFromList, deleteGameEverywhere, linkGames, invalidateCaches, getGameFull, getListsContaining } from "@/lib/store";
 import { prisma } from "@/lib/prisma";
 import { allow } from "@/lib/ratelimit";
+import { assertAdmin } from "@/lib/admin";
 import { fetchPsnLibrary } from "@/lib/psn";
 import { fetchSteamLibrary } from "@/lib/steam";
 import { enrichGame, detectAnything, igdbDiscover } from "@/lib/enrich.mjs";
@@ -123,14 +124,20 @@ export const copyToList = openActionClient
 
 /**
  * Retire un jeu d'une liste (défaut) — la fiche reste au catalogue et dans les autres
- * listes. `partout: true` la supprime du catalogue, donc de toutes les listes.
+ * listes. `partout: true` la supprime du catalogue, donc de toutes les listes : c'est
+ * l'action la plus destructive de l'app, réservée aux admins. Le refus vient d'ici, pas
+ * de l'interface — masquer un bouton n'empêche personne d'appeler l'action.
  */
 export const deleteGameAction = openActionClient
   .inputSchema(z.object({ slug: z.string(), id: z.string(), partout: z.boolean().optional() }))
   .action(async ({ parsedInput: { slug, id, partout }, ctx }) => {
-    const list = await assertCanManage(slug, ctx.user);
-    const ok = partout ? await deleteGameEverywhere(id) : await removeFromList(list.id, id);
-    if (!ok) throw new Error("Jeu introuvable dans cette liste.");
+    if (partout) {
+      assertAdmin(ctx.user);
+      if (!(await deleteGameEverywhere(id))) throw new Error("Jeu introuvable au catalogue.");
+    } else {
+      const list = await assertCanManage(slug, ctx.user);
+      if (!(await removeFromList(list.id, id))) throw new Error("Jeu introuvable dans cette liste.");
+    }
     revalidate(slug);
     return { deleted: true, partout: !!partout };
   });

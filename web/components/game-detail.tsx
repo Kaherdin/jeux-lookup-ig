@@ -17,11 +17,13 @@ const https = (u?: string | null) => (u ? u.replace(/^http:/, "https:") : "");
 const prixVal = (g: Game) => g.prix?.meilleur ?? g.prixSteam ?? null;
 const noteVal = (g: Game) => g.note ?? g.metacritic ?? g.steamPct ?? null;
 
-/** Contenu de la fiche d'un jeu — rendu par la page /l/[slug]/[jeu]. */
+/** Contenu de la fiche d'un jeu — rendu par /jeu/[jeu], /l/[slug]/[jeu] et la modale. */
 export function GameDetail({
-  g, slug, canManage, lists = [], dansListes = [],
+  g, slug, canManage, admin = false, lists = [], dansListes = [],
 }: {
   g: Game; slug: string; canManage: boolean;
+  /** admin du catalogue : peut supprimer la fiche partout (le serveur le revérifie) */
+  admin?: boolean;
   lists?: { slug: string; name: string }[];
   /** listes visibles qui contiennent déjà ce jeu */
   dansListes?: { slug: string; name: string }[];
@@ -36,7 +38,11 @@ export function GameDetail({
     onError: ({ error }) => toast.error(error.serverError ?? "Échec du re-scan."),
   });
   const suppr = useAction(deleteGameAction, {
-    onSuccess: () => { toast.success(`« ${g.titre} » supprimé.`); router.push(`/l/${slug}`); router.refresh(); },
+    onSuccess: ({ data }) => {
+      toast.success(data?.partout ? `« ${g.titre} » supprimé du catalogue.` : `« ${g.titre} » retiré de la liste.`);
+      router.push(data?.partout || !slug ? "/" : `/l/${slug}`);
+      router.refresh();
+    },
     onError: ({ error }) => toast.error(error.serverError ?? "Échec de la suppression."),
   });
 
@@ -61,6 +67,15 @@ export function GameDetail({
               {suppr.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1 h-4 w-4" />} Supprimer
             </Button>
           </>
+          )}
+          {admin && (
+            <Button size="sm" variant="destructive" disabled={suppr.isPending}
+              onClick={() => {
+                const ou = dansListes.length ? ` Il disparaîtra aussi de ${dansListes.length} liste(s).` : "";
+                if (confirm(`Supprimer « ${g.titre} » du CATALOGUE ?${ou} C'est définitif.`)) suppr.execute({ slug, id: g.id, partout: true });
+              }}>
+              <Trash2 className="mr-1 h-4 w-4" /> Du catalogue
+            </Button>
           )}
         </div>
       </div>

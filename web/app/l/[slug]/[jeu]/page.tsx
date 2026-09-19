@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { getListBySlug, getGames, getVisibleLists, getGameFull, getListsContaining } from "@/lib/store";
 import { getSession } from "@/lib/session";
+import { estAdmin } from "@/lib/admin";
 import { slugifyTitle } from "@/lib/utils";
 import { SiteHeader } from "@/components/site-header";
 import { GameDetail } from "@/components/game-detail";
@@ -34,7 +35,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string;
           className="mb-4 inline-flex items-center text-sm text-muted-foreground transition hover:text-foreground">
           <ChevronLeft className="mr-1 h-4 w-4" /> {list.name}
         </Link>
-        <GameDetail g={game as unknown as Game} slug={list.slug} canManage={canManage}
+        <GameDetail g={game as unknown as Game} slug={list.slug} canManage={canManage} admin={estAdmin(session?.user)}
           lists={lists.map((l) => ({ slug: l.slug, name: l.name }))} dansListes={dansListes} />
       </main>
     </>
