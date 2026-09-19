@@ -1,7 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
 import { useAction } from "next-safe-action/hooks";
 import { toast } from "sonner";
 import { Loader2, Check, RefreshCw } from "lucide-react";
@@ -13,9 +14,11 @@ type Etat = { jeux: number };
 
 export function AccountSync({
   steam, psn,
-}: { steam: Etat & { lie: boolean }; psn: Etat }) {
+}: { steam: Etat & { lie: boolean; dispo: boolean }; psn: Etat }) {
   const router = useRouter();
+  const params = useSearchParams();
   const [npsso, setNpsso] = useState("");
+  const [liaison, setLiaison] = useState(false);
 
   const syncSteam = useAction(importSteam, {
     onSuccess: ({ data }) => {
@@ -24,6 +27,24 @@ export function AccountSync({
     },
     onError: ({ error }) => toast.error(error.serverError ?? "Échec de la synchronisation Steam."),
   });
+
+  // Retour de Steam (connexion ou rattachement) : la bibliothèque s'importe d'elle-même,
+  // c'est la raison pour laquelle on vient de lier son compte.
+  const retour = params.get("steam");
+  const importe = useRef(false);
+  useEffect(() => {
+    if (!retour || importe.current) return;
+    importe.current = true;
+    if (retour === "erreur") toast.error("Rattachement Steam échoué — ce compte Steam est peut-être déjà lié à un autre compte.");
+    else if (steam.lie) syncSteam.execute({});
+    router.replace("/compte");
+  }, [retour, steam.lie, syncSteam, router]);
+
+  async function lierSteam() {
+    setLiaison(true);
+    const res = await authClient.steam.link({ callbackURL: "/compte?steam=lie", errorCallbackURL: "/compte?steam=erreur" });
+    if (res?.error) { toast.error(res.error.message ?? "Rattachement Steam impossible."); setLiaison(false); }
+  }
   const syncPsn = useAction(importPsn, {
     onSuccess: ({ data }) => {
       toast.success(`${data?.added ?? 0} nouveau(x) jeu(x) PlayStation (sur ${data?.total ?? 0}).`);
@@ -40,11 +61,17 @@ export function AccountSync({
         <p className="text-sm text-muted-foreground">
           Connexion via Steam (OpenID) — aucun mot de passe ne transite par l&apos;app. Ton profil doit être
           <strong> public</strong> : Steam → Profil → Modifier le profil → Confidentialité → « Détails du jeu » = Public.
+          Une fois lié, tu peux aussi te connecter directement avec Steam.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant={steam.lie ? "outline" : "default"}>
-            <a href="/api/steam/login">{steam.lie ? "Relier un autre compte" : "Se connecter avec Steam"}</a>
-          </Button>
+          {steam.dispo ? (
+            <Button variant={steam.lie ? "outline" : "default"} disabled={liaison} onClick={lierSteam}>
+              {liaison && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              {steam.lie ? "Relier un autre compte Steam" : "Lier mon compte Steam"}
+            </Button>
+          ) : (
+            <span className="text-sm text-muted-foreground">Steam n&apos;est pas configuré sur ce serveur (clé API manquante).</span>
+          )}
           {steam.lie && (
             <Button variant="secondary" disabled={syncSteam.isPending} onClick={() => syncSteam.execute({})}>
               {syncSteam.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />} Synchroniser

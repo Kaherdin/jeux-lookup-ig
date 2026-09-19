@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { getListBySlug, getGames, getVisibleLists, getGameFull, getListsContaining } from "@/lib/store";
+import { getListBySlug, getGames, getVisibleLists, getGameFull, getListsContaining, droitsSur } from "@/lib/store";
 import { getSession } from "@/lib/session";
 import { estAdmin } from "@/lib/admin";
 import { slugifyTitle } from "@/lib/utils";
@@ -25,7 +25,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string;
   const game = (await getGameFull(trouve.id)) ?? trouve;
   const dansListes = await getListsContaining(game.id, session?.user?.id);
 
-  const canManage = !!session?.user && (list.ownerId === null || list.ownerId === session.user.id);
+  const canManage = (await droitsSur(list, session?.user)).gerer;
 
   return (
     <>

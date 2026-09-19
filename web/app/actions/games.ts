@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { authActionClient, openActionClient } from "@/lib/safe-action";
-import { getListBySlug, gameExists, upsertGame, getTitles, getTitresCatalogue, createGames, upsertCatalogue, marquerPossedes, createList, removeFromList, deleteGameEverywhere, linkGames, invalidateCaches, getGameFull, getListsContaining } from "@/lib/store";
+import { droitsSur, getListBySlug, gameExists, upsertGame, getTitles, getTitresCatalogue, createGames, upsertCatalogue, marquerPossedes, createList, removeFromList, deleteGameEverywhere, linkGames, invalidateCaches, getGameFull, getListsContaining } from "@/lib/store";
 import { prisma } from "@/lib/prisma";
 import { allow } from "@/lib/ratelimit";
 import { assertAdmin } from "@/lib/admin";
@@ -21,29 +21,26 @@ const env = envApis;
 type Actor = { id: string } | null;
 
 /**
- * Droit d'AJOUTER dans une liste. Une liste sans propriétaire (« Découvertes ») est
- * collaborative : tout le monde y ajoute, même sans compte. Une liste possédée reste
- * privée à son auteur.
+ * Droit d'AJOUTER dans une liste : ses membres (propriétaire compris), ou tout le monde
+ * sur une liste collaborative sans propriétaire. Les règles vivent dans lib/droits.ts.
  */
 async function assertCanAdd(slug: string, user: Actor) {
   const list = await getListBySlug(slug);
   if (!list) throw new Error("Liste introuvable.");
-  if (!list.ownerId) return list;
-  if (!user) throw new Error("Connecte-toi pour ajouter dans cette liste.");
-  if (list.ownerId !== user.id) throw new Error("Cette liste ne t'appartient pas.");
-  return list;
+  if ((await droitsSur(list, user)).ajouter) return list;
+  throw new Error(user ? "Tu n'es pas membre de cette liste — demande une invitation." : "Connecte-toi pour ajouter dans cette liste.");
 }
 
 /**
- * Droit de MODIFIER l'existant (supprimer, rescanner). Plus strict que l'ajout : sur la
- * liste collaborative il faut au moins un compte, sinon n'importe quel visiteur pourrait
- * effacer le travail des autres.
+ * Droit de MODIFIER l'existant (retirer de la liste, rescanner). Plus strict que l'ajout :
+ * sur la liste collaborative il faut au moins un compte, sinon n'importe quel visiteur
+ * pourrait effacer le travail des autres.
  */
 async function assertCanManage(slug: string, user: Actor) {
   const list = await getListBySlug(slug);
   if (!list) throw new Error("Liste introuvable.");
   if (!user) throw new Error("Connecte-toi pour modifier cette liste.");
-  if (list.ownerId && list.ownerId !== user.id) throw new Error("Cette liste ne t'appartient pas.");
+  if (!(await droitsSur(list, user)).gerer) throw new Error("Tu n'es pas membre de cette liste.");
   return list;
 }
 

@@ -2,6 +2,7 @@ import { unstable_cache, revalidateTag } from "next/cache";
 import { prisma } from "./prisma";
 import { toRow } from "./game-row.mjs";
 import { completer } from "./completer.mjs";
+import { droits, type Acteur } from "./droits";
 import { categorize } from "./categories";
 
 /**
@@ -59,8 +60,65 @@ async function publicListsQuery() {
 export const getUserLists = (ownerId: string) =>
   unstable_cache(() => userListsQuery(ownerId), ["userLists", ownerId], { tags: [TAGS.lists, TAGS.games], revalidate: 300 })();
 
+/** « Mes listes » : celles que je possède ET celles où l'on m'a invité */
 async function userListsQuery(ownerId: string) {
-  return prisma.list.findMany({ where: { ownerId }, orderBy: { createdAt: "asc" }, include: LIST_COUNT });
+  return prisma.list.findMany({
+    where: { OR: [{ ownerId }, { membres: { some: { userId: ownerId } } }] },
+    orderBy: { createdAt: "asc" },
+    include: LIST_COUNT,
+  });
+}
+
+/** listes qu'un utilisateur voit : les publiques, les siennes, celles dont il est membre */
+const visiblesPour = (userId?: string | null) =>
+  userId
+    ? { OR: [{ isPublic: true }, { ownerId: userId }, { membres: { some: { userId } } }] }
+    : { isPublic: true };
+
+/** Les droits d'un utilisateur sur une liste — le rôle de membre ne se lit qu'au besoin. */
+export async function droitsSur(list: { id: string; ownerId: string | null }, user: Acteur) {
+  const lireRole = user && list.ownerId && list.ownerId !== user.id;
+  const m = lireRole
+    ? await prisma.membre.findUnique({ where: { listId_userId: { listId: list.id, userId: user.id } }, select: { role: true } })
+    : null;
+  return droits(list, user, m?.role);
+}
+
+/** « Qui a accès » : le propriétaire, les membres, et les liens d'invitation encore bons. */
+export async function accesListe(list: { id: string; ownerId: string | null }) {
+  const [owner, membres, invitations] = await Promise.all([
+    list.ownerId ? prisma.user.findUnique({ where: { id: list.ownerId }, select: { id: true, name: true, email: true } }) : null,
+    prisma.membre.findMany({
+      where: { listId: list.id, NOT: list.ownerId ? { userId: list.ownerId } : undefined },
+      include: { user: { select: { id: true, name: true, email: true } } },
+      orderBy: { ajouteLe: "asc" },
+    }),
+    prisma.invitation.findMany({
+      where: { listId: list.id, revoqueLe: null, expireLe: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+  // un compte Steam n'a qu'une adresse synthétique : ne jamais l'afficher comme un e-mail
+  const contact = (email: string) => (email.endsWith("@steam.invalid") ? "compte Steam" : email);
+  return {
+    personnes: [
+      ...(owner ? [{ userId: owner.id, nom: owner.name, contact: contact(owner.email), role: "admin", proprietaire: true }] : []),
+      ...membres.map((m) => ({ userId: m.userId, nom: m.user.name, contact: contact(m.user.email), role: m.role, proprietaire: false })),
+    ],
+    invitations: invitations
+      .filter((i) => i.utilisations < i.maxUtilisations)
+      .map((i) => ({ id: i.id, role: i.role, expireLe: i.expireLe.toISOString(), utilisations: i.utilisations, max: i.maxUtilisations })),
+  };
+}
+export type AccesListe = Awaited<ReturnType<typeof accesListe>>;
+
+/** Les slugs des listes où l'utilisateur peut retirer des jeux et rescanner. */
+export async function slugsGerables(userId: string) {
+  const rows = await prisma.list.findMany({
+    where: { OR: [{ ownerId: null }, { ownerId: userId }, { membres: { some: { userId } } }] },
+    select: { slug: true },
+  });
+  return rows.map((r) => r.slug);
 }
 
 export async function getListBySlug(slug: string) {
@@ -124,7 +182,7 @@ export const getVisibleLists = (userId?: string | null) =>
 
 async function visibleListsQuery(userId?: string | null) {
   return prisma.list.findMany({
-    where: userId ? { OR: [{ isPublic: true }, { ownerId: userId }] } : { isPublic: true },
+    where: visiblesPour(userId),
     orderBy: { createdAt: "asc" },
     include: LIST_COUNT,
   });
@@ -220,7 +278,7 @@ export async function getListsContaining(gameId: string, userId?: string | null)
   const rows = await prisma.listItem.findMany({
     where: {
       gameId,
-      list: userId ? { OR: [{ isPublic: true }, { ownerId: userId }] } : { isPublic: true },
+      list: visiblesPour(userId),
     },
     select: { list: { select: { slug: true, name: true } } },
     orderBy: { list: { createdAt: "asc" } },

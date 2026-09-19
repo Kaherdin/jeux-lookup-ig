@@ -1,44 +1,7 @@
 export type SteamGame = { titre: string; image: string; steamAppId: string; plateforme: string };
 
-const OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
-const OPENID_NS = "http://specs.openid.net/auth/2.0";
-const OPENID_IDENTIFIER_SELECT = "http://specs.openid.net/auth/2.0/identifier_select";
-
-// Construit l'URL de redirection Steam OpenID 2.0 (login web, sans clé API).
-export function steamOpenIdUrl(returnTo: string, realm: string): string {
-  const p = new URLSearchParams({
-    "openid.ns": OPENID_NS,
-    "openid.mode": "checkid_setup",
-    "openid.return_to": returnTo,
-    "openid.realm": realm,
-    "openid.identity": OPENID_IDENTIFIER_SELECT,
-    "openid.claimed_id": OPENID_IDENTIFIER_SELECT,
-  });
-  return `${OPENID_ENDPOINT}?${p.toString()}`;
-}
-
-// Vérifie l'assertion OpenID renvoyée par Steam (ne JAMAIS faire confiance à claimed_id brut) :
-// re-POST des paramètres avec mode=check_authentication. Retourne le SteamID64 si valide, sinon null.
-export async function verifySteamOpenId(params: URLSearchParams): Promise<string | null> {
-  if (params.get("openid.mode") !== "id_res") return null;
-  const claimedId = params.get("openid.claimed_id") || "";
-  const m = claimedId.match(/\/openid\/id\/(\d{17})$/);
-  if (!m) return null;
-
-  const body = new URLSearchParams();
-  for (const [k, v] of params) body.set(k, v);
-  body.set("openid.mode", "check_authentication");
-
-  const txt = await fetch(OPENID_ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: body.toString(),
-  })
-    .then((r) => r.text())
-    .catch(() => "");
-
-  return /is_valid\s*:\s*true/i.test(txt) ? m[1] : null;
-}
+// La connexion et le rattachement Steam (OpenID 2.0) passent par better-auth-steam (lib/auth.ts).
+// Ne reste ici que la lecture de la bibliothèque, faite avec le SteamID64 que le plugin mémorise.
 
 type OwnedGame = { appid: number; name?: string; playtime_forever?: number };
 

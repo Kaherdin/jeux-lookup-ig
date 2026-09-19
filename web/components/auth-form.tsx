@@ -7,7 +7,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import { signIn, signUp } from "@/lib/auth-client";
+import { authClient, signIn, signUp } from "@/lib/auth-client";
+import type { Fournisseurs } from "@/lib/auth-providers";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,10 +20,40 @@ const schema = z.object({
   password: z.string().min(6, "6 caractères minimum"),
 });
 
-export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
+export function AuthForm({
+  mode, sociaux = { google: false, steam: false }, suivant = "/", erreur,
+}: {
+  mode: "sign-in" | "sign-up";
+  /** retour en échec d'un fournisseur (?erreur=steam) */
+  erreur?: "steam";
+  /** méthodes de connexion branchées côté serveur (lib/auth-providers.ts) */
+  sociaux?: Fournisseurs;
+  /** chemin interne où revenir après la connexion (déjà validé par cheminSuivant) */
+  suivant?: string;
+}) {
   const isSignUp = mode === "sign-up";
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [social, setSocial] = useState<"google" | "steam" | null>(null);
+  const q = suivant !== "/" ? `?suivant=${encodeURIComponent(suivant)}` : "";
+
+  async function viaGoogle() {
+    setSocial("google");
+    // better-auth redirige vers Google ; on ne revient ici qu'en cas d'échec immédiat
+    const res = await signIn.social({ provider: "google", callbackURL: suivant });
+    if (res?.error) { toast.error(res.error.message ?? "Connexion Google impossible."); setSocial(null); }
+  }
+
+  async function viaSteam() {
+    setSocial("steam");
+    // Au retour, la page Mon compte propose d'importer la bibliothèque Steam — sauf si l'on
+    // arrive d'une invitation, qu'on rejoint d'abord.
+    const res = await authClient.steam.login({
+      callbackURL: suivant === "/" ? "/compte?steam=connecte" : suivant,
+      errorCallbackURL: `/sign-in?erreur=steam${q ? `&${q.slice(1)}` : ""}`,
+    });
+    if (res?.error) { toast.error(res.error.message ?? "Connexion Steam impossible."); setSocial(null); }
+  }
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(isSignUp ? schema.extend({ name: z.string().min(2, "Nom trop court") }) : schema),
     defaultValues: { name: "", email: "", password: "" },
@@ -39,7 +70,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       return;
     }
     toast.success(isSignUp ? "Compte créé, bienvenue !" : "Connecté !");
-    router.push("/");
+    router.push(suivant);
     router.refresh();
   }
 
@@ -51,6 +82,29 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
           <CardDescription>Pour créer et gérer tes listes de jeux.</CardDescription>
         </CardHeader>
         <CardContent>
+          {erreur === "steam" && (
+            <p className="mb-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+              La connexion Steam n&apos;a pas abouti. Réessaie ; si tu avais déjà un compte ici, connecte-toi
+              autrement puis lie ton Steam depuis « Mon compte ».
+            </p>
+          )}
+          {(sociaux.google || sociaux.steam) && (
+            <div className="mb-4 space-y-2">
+              {sociaux.google && (
+                <Button type="button" variant="outline" className="w-full" disabled={!!social} onClick={viaGoogle}>
+                  {social === "google" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Continuer avec Google
+                </Button>
+              )}
+              {sociaux.steam && (
+                <Button type="button" variant="outline" className="w-full" disabled={!!social} onClick={viaSteam}>
+                  {social === "steam" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Continuer avec Steam
+                </Button>
+              )}
+              <div className="flex items-center gap-3 pt-2 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" /> ou par e-mail <span className="h-px flex-1 bg-border" />
+              </div>
+            </div>
+          )}
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             {isSignUp && (
               <div className="space-y-1.5">
@@ -76,9 +130,9 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
           </form>
           <p className="mt-4 text-center text-sm text-muted-foreground">
             {isSignUp ? (
-              <>Déjà un compte ? <Link href="/sign-in" className="text-primary hover:underline">Se connecter</Link></>
+              <>Déjà un compte ? <Link href={`/sign-in${q}`} className="text-primary hover:underline">Se connecter</Link></>
             ) : (
-              <>Pas encore de compte ? <Link href="/sign-up" className="text-primary hover:underline">Créer un compte</Link></>
+              <>Pas encore de compte ? <Link href={`/sign-up${q}`} className="text-primary hover:underline">Créer un compte</Link></>
             )}
           </p>
           <p className="mt-2 text-center text-sm"><Link href="/" className="text-muted-foreground hover:underline">← Retour</Link></p>

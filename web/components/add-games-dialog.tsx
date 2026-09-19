@@ -156,7 +156,7 @@ export function AddGamesDialog({ slug, trigger }: { slug?: string; trigger: Reac
                   {" "}(Steam → Profil → Modifier → Confidentialité → « Détails du jeu » = Public).
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <Button asChild variant="secondary" size="sm"><a href="/api/steam/login">Se connecter avec Steam</a></Button>
+                  <Button asChild variant="secondary" size="sm"><a href="/compte">Lier mon compte Steam</a></Button>
                   <Button variant="ghost" size="sm" disabled={steam.isPending} onClick={() => steam.execute({})}>
                     {steam.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} 🔄 Rafraîchir (déjà connecté)
                   </Button>

@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/site-header";
 import { AccountSync } from "@/components/account-sync";
 import { InstagramImport } from "@/components/instagram-import";
 import { estAdmin } from "@/lib/admin";
+import { fournisseurs } from "@/lib/auth-providers";
 import { compteDeService } from "@/lib/drive.mjs";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +49,7 @@ export default async function Page() {
         </p>
 
         <AccountSync
-          steam={{ lie: !!compte?.steamId, jeux: nSteam }}
+          steam={{ lie: !!compte?.steamId, jeux: nSteam, dispo: fournisseurs().steam }}
           psn={{ jeux: nPsn }}
         />
 

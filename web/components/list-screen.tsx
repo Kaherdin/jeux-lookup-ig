@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
-import { getListBySlug, getGames, getCatalogue, getVisibleLists, getOwnedTitles } from "@/lib/store";
+import { getListBySlug, getGames, getCatalogue, getVisibleLists, getOwnedTitles, droitsSur, accesListe } from "@/lib/store";
+import { AccesListeDialog } from "./acces-liste";
 import { getSession } from "@/lib/session";
 import { SiteHeader } from "./site-header";
 import { GamesView } from "./games-view";
@@ -21,10 +22,11 @@ export async function ListScreen({ slug }: { slug: string }) {
     user ? getOwnedTitles(user.id) : Promise.resolve([]),
   ]);
 
-  // liste sans propriétaire = collaborative : tout le monde peut y ajouter, même sans compte.
-  const canAdd = list.ownerId === null || list.ownerId === user?.id;
-  // modifier l'existant (rescan, suppression) demande au moins un compte.
-  const canManage = !!user && (list.ownerId === null || list.ownerId === user.id);
+  // membres (et tout le monde sur une liste collaborative) : voir lib/droits.ts
+  const d = await droitsSur(list, user);
+  const canAdd = d.ajouter;
+  const canManage = d.gerer;
+  const acces = d.administrer ? await accesListe(list) : null;
 
   return (
     <>
@@ -40,13 +42,16 @@ export async function ListScreen({ slug }: { slug: string }) {
                 <p className="mt-1 text-xs text-muted-foreground">Liste collaborative — ouverte à tous, même sans compte.</p>
               )}
           </div>
-          {canAdd && (
-            <AddGamesDialog slug={list.slug} trigger={
-              <Button size="lg" className="shrink-0 gap-2 px-6 text-base font-bold shadow-lg shadow-primary/30 transition hover:-translate-y-0.5">
-                <Plus className="h-5 w-5" /> Ajouter des jeux
-              </Button>
-            } />
-          )}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {acces && user && <AccesListeDialog slug={list.slug} nom={list.name} acces={acces} moi={user.id} />}
+            {canAdd && (
+              <AddGamesDialog slug={list.slug} trigger={
+                <Button size="lg" className="shrink-0 gap-2 px-6 text-base font-bold shadow-lg shadow-primary/30 transition hover:-translate-y-0.5">
+                  <Plus className="h-5 w-5" /> Ajouter des jeux
+                </Button>
+              } />
+            )}
+          </div>
         </div>
         <GamesView
           games={games as unknown as Game[]}

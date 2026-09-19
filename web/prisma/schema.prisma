@@ -15,7 +15,8 @@ model User {
   email         String   @unique
   emailVerified Boolean  @default(false)
   image         String?
-  steamId       String?
+  /// SteamID64, écrit par better-auth-steam — un compte Steam n'appartient qu'à un utilisateur
+  steamId       String?  @unique
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -23,6 +24,7 @@ model User {
   accounts   Account[]
   lists      List[]
   ownerships Ownership[]
+  membres    Membre[]
 
   @@map("user")
 }
@@ -58,6 +60,8 @@ model Account {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
+  // un même compte Google ou Steam ne peut pas être rattaché à deux utilisateurs
+  @@unique([providerId, accountId])
   @@index([userId])
   @@map("account")
 }
@@ -86,11 +90,49 @@ model List {
   /// liste-filtre : critères enregistrés (« f=coop,canape&p=PS5 »). Null = liste manuelle.
   filtre      String?
   items       ListItem[]
+  membres     Membre[]
+  invitations Invitation[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([ownerId])
   @@map("list")
+}
+
+/// Qui a des droits sur une liste possédée. Le propriétaire (ownerId) est admin d'office ;
+/// cette table ajoute les potes invités. Une liste SANS propriétaire reste collaborative
+/// et n'a pas de membres : tout le monde y ajoute, comme avant.
+model Membre {
+  listId   String
+  userId   String
+  /// "admin" : inviter, changer les rôles, retirer quelqu'un · "membre" : ajouter, retirer d'une liste, rescanner
+  role     String
+  list     List     @relation(fields: [listId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ajouteLe DateTime @default(now())
+
+  @@id([listId, userId])
+  @@index([userId])
+  @@map("list_member")
+}
+
+/// Lien d'invitation à une liste. Le lien porte le jeton ; la base n'en garde que
+/// l'empreinte SHA-256 — une fuite de la base ne donne accès à aucune liste.
+model Invitation {
+  id              String    @id @default(cuid())
+  jetonHash       String    @unique
+  listId          String
+  list            List      @relation(fields: [listId], references: [id], onDelete: Cascade)
+  role            String    @default("membre")
+  creePar         String
+  expireLe        DateTime
+  maxUtilisations Int       @default(10)
+  utilisations    Int       @default(0)
+  revoqueLe       DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([listId])
+  @@map("invitation")
 }
 
 /// Ce qu'un utilisateur POSSEDE deja, alimente par les imports Steam / PlayStation.

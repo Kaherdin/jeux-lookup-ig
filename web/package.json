@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "prisma generate && prisma migrate deploy && next build",
     "start": "next start",
-    "test": "tsx lib/tri.test.mjs && tsx lib/selection.test.mjs && tsx lib/completer.test.mjs && tsx lib/instagram-export.test.mjs",
+    "test": "tsx lib/tri.test.mjs && tsx lib/selection.test.mjs && tsx lib/completer.test.mjs && tsx lib/instagram-export.test.mjs && tsx lib/droits.test.mjs",
     "postinstall": "prisma generate",
     "seed": "node prisma/seed.mjs"
   },
@@ -22,6 +22,7 @@
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.38.0",
     "better-auth": "^1.6.23",
+    "better-auth-steam": "0.2.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.25.0",

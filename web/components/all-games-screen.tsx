@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { getSession } from "@/lib/session";
-import { getCatalogue, getGamesByLists, getUserLists, getVisibleLists, getOwnedTitles } from "@/lib/store";
+import { getCatalogue, getGamesByLists, getUserLists, getVisibleLists, getOwnedTitles, slugsGerables } from "@/lib/store";
 import { SiteHeader } from "./site-header";
 import { GamesView } from "./games-view";
 import { AddGamesDialog } from "./add-games-dialog";
@@ -40,8 +40,8 @@ export async function AllGamesScreen({ scope = "all" }: { scope?: "all" | "mine"
   const games = rows as unknown as Game[];
 
   const lists = sourceLists.map((l) => ({ slug: l.slug, name: l.name }));
-  // une liste sans propriétaire est collaborative ; sinon il faut en être le sien
-  const gerables = user ? sourceLists.filter((l) => !l.ownerId || l.ownerId === user.id).map((l) => l.slug) : [];
+  // collaboratives, les miennes, et celles où l'on m'a invité (lib/droits.ts)
+  const gerables = user ? await slugsGerables(user.id) : [];
   const titre = scope === "mine" ? "🎮 Tous mes jeux" : "🎮 Tous les jeux";
   const sousTitre = scope === "mine"
     ? `${games.length} jeux · tes listes réunies (${sourceLists.length})`
