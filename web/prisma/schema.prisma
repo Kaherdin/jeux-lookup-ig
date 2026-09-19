@@ -183,3 +183,22 @@ model Game {
   @@index([titre])
   @@map("game")
 }
+
+/// Un favori Instagram déjà passé par l'ingestion. Mémoire indispensable : les exports
+/// hebdomadaires se recoupent, et relire une publication, c'est repayer l'appel IA.
+model InstagramPost {
+  /// lien normalisé (https://www.instagram.com/reel/<code>/) — l'identité de la publication
+  url        String   @id
+  auteur     String?
+  legende    String?
+  sauveLe    DateTime?
+  /// "jeux" | "sans-jeu" | "non-reconnu" | "deja" (jeux déjà au catalogue avant l'ingestion) | "erreur"
+  statut     String
+  /// titres retenus, tels qu'enregistrés au catalogue
+  jeux       String[]
+  tentatives Int      @default(1)
+  traiteLe   DateTime @default(now())
+
+  @@index([statut])
+  @@map("instagram_post")
+}

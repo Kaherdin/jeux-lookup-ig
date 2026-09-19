@@ -515,8 +515,10 @@ export async function llmExtractTitles(text, env) {
 // Extraction ciblée « contenu d'une publication » (vidéo YouTube, post Instagram).
 // Différence clé avec llmExtractTitles : on ne veut QUE les jeux réellement présentés,
 // pas ceux qui traînent dans les liens promo, les hashtags de chaîne ou les sponsors.
-export async function llmExtractGamesFromPost({ titre, texte, source }, env) {
-  if (!hasLLM(env)) return [];
+// `strict` : renvoie null quand l'IA n'a rien répondu d'exploitable (panne, quota), au lieu
+// d'un [] indiscernable de « aucun jeu » — l'ingestion Instagram doit pouvoir réessayer.
+export async function llmExtractGamesFromPost({ titre, texte, source }, env, { strict = false } = {}) {
+  if (!hasLLM(env)) return strict ? null : [];
   const txt = await llmText({
     env, maxTokens: 1200,
     system: `Tu extrais les JEUX VIDÉO réellement présentés dans une publication ${source}.
@@ -530,7 +532,8 @@ Réponds UNIQUEMENT par un tableau JSON de chaînes. Aucun jeu → [].`,
     user: `Titre : ${titre || "(aucun)"}\n\nTexte :\n${(texte || "").slice(0, 8000)}`,
   });
   const arr = parseJson(txt, "[");
-  return Array.isArray(arr) ? arr.filter((x) => typeof x === "string" && x.trim()).slice(0, 40) : [];
+  if (!Array.isArray(arr)) return strict ? null : [];
+  return arr.filter((x) => typeof x === "string" && x.trim()).slice(0, 40);
 }
 
 // Envergure approximative (Indé / AA / AAA) depuis les genres/thèmes + popularité.
@@ -909,9 +912,10 @@ function canonique(g, demande) {
 
 // Analyse un lot d'entrées (texte multi-lignes + playlist) → jeux ENRICHIS complets (preview).
 // Chaque jeu non-doublon est entièrement enrichi (genre, joueurs, note, prix, date, screenshots…).
-export async function detectMany({ text = "", playlist = "", extract = false }, env, existingTitles = []) {
+export async function detectMany({ text = "", playlist = "", extract = false, titres = [] }, env, existingTitles = []) {
   // chaque entrée = { q: titre à résoudre, reel?: lien d'origine à conserver sur la fiche }
-  const inputs = [];
+  // `titres` : entrées déjà extraites ailleurs (légendes d'un export Instagram)
+  const inputs = [...titres];
   const notes = []; // messages à remonter quand une source n'a rien donné
   if (playlist) {
     const r = await youtubePlaylistTitles(playlist, env);

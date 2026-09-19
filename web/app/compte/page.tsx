@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { compterPossessions } from "@/lib/store";
 import { SiteHeader } from "@/components/site-header";
 import { AccountSync } from "@/components/account-sync";
+import { InstagramImport } from "@/components/instagram-import";
+import { estAdmin } from "@/lib/admin";
+import { compteDeService } from "@/lib/drive.mjs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -48,6 +51,15 @@ export default async function Page() {
           steam={{ lie: !!compte?.steamId, jeux: nSteam }}
           psn={{ jeux: nPsn }}
         />
+
+        {estAdmin(user) && (
+          <>
+            <h2 className="mt-8 text-lg font-semibold">Mes découvertes</h2>
+            <div className="mt-4">
+              <InstagramImport releveActive={!!compteDeService() && !!process.env.CRON_SECRET} />
+            </div>
+          </>
+        )}
       </main>
     </>
   );
