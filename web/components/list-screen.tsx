@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
-import { getListBySlug, getGames, getCatalogue, getVisibleLists, getOwnedTitles, droitsSur, accesListe } from "@/lib/store";
+import { getListBySlug, getGames, getCatalogue, getVisibleLists, getPossessions, droitsSur, accesListe } from "@/lib/store";
 import { AccesListeDialog } from "./acces-liste";
 import { getSession } from "@/lib/session";
 import { SiteHeader } from "./site-header";
@@ -15,11 +15,11 @@ export async function ListScreen({ slug }: { slug: string }) {
   const session = await getSession();
   const user = session?.user ?? null;
 
-  const [games, allLists, ownedTitles] = await Promise.all([
+  const [games, allLists, possessions] = await Promise.all([
     // liste-filtre : le contenu est le catalogue, filtré par les critères de l'URL
     list.filtre ? getCatalogue() : getGames(list.id),
     getVisibleLists(user?.id),
-    user ? getOwnedTitles(user.id) : Promise.resolve([]),
+    user ? getPossessions(user.id) : Promise.resolve([]),
   ]);
 
   // membres (et tout le monde sur une liste collaborative) : voir lib/droits.ts
@@ -58,7 +58,7 @@ export async function ListScreen({ slug }: { slug: string }) {
           list={{ id: list.id, slug: list.slug, name: list.name, ownerId: list.ownerId }}
           canManage={canManage}
           lists={allLists.map((l) => ({ slug: l.slug, name: l.name }))}
-          ownedTitles={ownedTitles}
+          possessions={possessions}
           showOwned={!!user}
         />
       </main>

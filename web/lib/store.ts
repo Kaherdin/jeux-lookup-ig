@@ -139,14 +139,18 @@ export function libSlugs(userId: string) {
  * importées. Sert à distinguer « je l'ai » de « je le veux » partout dans l'app.
  */
 export const getOwnedTitles = (userId: string) =>
-  unstable_cache(() => ownedTitlesQuery(userId), ["ownedTitles", userId], { tags: [TAGS.games], revalidate: 300 })();
+  getPossessions(userId).then((rows) => rows.map((r) => r.titre));
 
-async function ownedTitlesQuery(userId: string): Promise<string[]> {
+/** Ce que l'utilisateur possède, avec la PROVENANCE : sert à filtrer « ma bibliothèque Steam ». */
+export const getPossessions = (userId: string) =>
+  unstable_cache(() => possessionsQuery(userId), ["possessions", userId], { tags: [TAGS.games], revalidate: 300 })();
+
+async function possessionsQuery(userId: string): Promise<{ titre: string; sources: string[] }[]> {
   const rows = await prisma.ownership.findMany({
     where: { userId },
-    select: { game: { select: { titre: true } } },
+    select: { sources: true, game: { select: { titre: true } } },
   });
-  return rows.map((r) => r.game.titre);
+  return rows.map((r) => ({ titre: r.game.titre, sources: r.sources }));
 }
 
 /** Marque des jeux comme possédés par un utilisateur, sans écraser les autres sources. */
@@ -265,6 +269,26 @@ async function gamesMultiQuery(listIds: string[]) {
     orderBy: ORDRE,
   });
   return rows.map(habiller);
+}
+
+/**
+ * « Mes jeux » : ceux de mes listes ET ceux que je possède (Steam, PlayStation). Une
+ * bibliothèque importée n'est dans aucune liste — sans ce OU, elle restait invisible ici
+ * alors que c'est précisément ce qu'on vient chercher.
+ */
+async function gamesMineQuery(userId: string, listIds: string[]) {
+  const rows = await prisma.game.findMany({
+    where: { OR: [{ items: { some: { listId: { in: listIds } } } }, { ownerships: { some: { userId } } }] },
+    select: LIST_SELECT,
+    orderBy: ORDRE,
+  });
+  return rows.map(habiller);
+}
+
+export function getGamesMine(userId: string, listIds: string[]) {
+  const cle = [userId, ...[...listIds].sort()].join(",");
+  return unstable_cache(() => gamesMineQuery(userId, listIds), ["gamesMine", cle],
+    { tags: [TAGS.games], revalidate: 300 })();
 }
 
 export function getGamesByLists(listIds: string[]) {

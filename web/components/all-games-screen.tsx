@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { getSession } from "@/lib/session";
-import { getCatalogue, getGamesByLists, getUserLists, getVisibleLists, getOwnedTitles, slugsGerables } from "@/lib/store";
+import { getCatalogue, getGamesMine, getUserLists, getVisibleLists, getPossessions, slugsGerables } from "@/lib/store";
 import { SiteHeader } from "./site-header";
 import { GamesView } from "./games-view";
 import { AddGamesDialog } from "./add-games-dialog";
@@ -32,10 +32,11 @@ export async function AllGamesScreen({ scope = "all" }: { scope?: "all" | "mine"
 
   const sourceLists = scope === "mine" && user ? await getUserLists(user.id) : await getVisibleLists(user?.id);
   // « tous les jeux » = le catalogue lui-même : plus rien à agréger ni à dédoublonner,
-  // un jeu n'existe qu'une fois. « mes jeux » reste l'union de mes listes.
-  const [rows, ownedTitles] = await Promise.all([
-    scope === "mine" ? getGamesByLists(sourceLists.map((l) => l.id)) : getCatalogue(),
-    user ? getOwnedTitles(user.id) : Promise.resolve([]),
+  // un jeu n'existe qu'une fois. « mes jeux » = mes listes ET ma bibliothèque (Steam,
+  // PlayStation) : une bibliothèque importée n'est dans aucune liste.
+  const [rows, possessions] = await Promise.all([
+    scope === "mine" && user ? getGamesMine(user.id, sourceLists.map((l) => l.id)) : getCatalogue(),
+    user ? getPossessions(user.id) : Promise.resolve([]),
   ]);
   const games = rows as unknown as Game[];
 
@@ -43,8 +44,11 @@ export async function AllGamesScreen({ scope = "all" }: { scope?: "all" | "mine"
   // collaboratives, les miennes, et celles où l'on m'a invité (lib/droits.ts)
   const gerables = user ? await slugsGerables(user.id) : [];
   const titre = scope === "mine" ? "🎮 Tous mes jeux" : "🎮 Tous les jeux";
+  const parSource = (s: string) => possessions.filter((p) => p.sources.includes(s)).length;
   const sousTitre = scope === "mine"
-    ? `${games.length} jeux · tes listes réunies (${sourceLists.length})`
+    ? [`${games.length} jeux`, `tes ${sourceLists.length} listes`,
+       parSource("steam") && `${parSource("steam")} sur Steam`,
+       parSource("psn") && `${parSource("psn")} sur PlayStation`].filter(Boolean).join(" · ")
     : `${games.length} jeux au catalogue · ${sourceLists.length} listes · sélectionne des jeux pour en faire une liste`;
 
   return (
@@ -67,7 +71,7 @@ export async function AllGamesScreen({ scope = "all" }: { scope?: "all" | "mine"
           list={{ id: "all", slug: "", name: titre }}
           canManage={false}
           lists={lists}
-          ownedTitles={ownedTitles}
+          possessions={possessions}
           showOwned={!!user}
           gerables={gerables}
         />

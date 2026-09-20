@@ -89,7 +89,10 @@ function Tag({ children, className, title }: { children: React.ReactNode; classN
 }
 
 // filtres à cocher, regroupés par thème pour que le panneau reste lisible
-type FilterDef = { key: string; label: string; test: (g: Game, owned: Set<string>) => boolean };
+/** `owned` : titre en minuscules → provenances (« steam », « psn »). Une Map, pas un Set,
+ *  pour que « ma bibliothèque Steam » se filtre comme dans Steam. */
+type Possedes = Map<string, string[]>;
+type FilterDef = { key: string; label: string; test: (g: Game, owned: Possedes) => boolean };
 const GROUPS: { titre: string; items: FilterDef[] }[] = [
   {
     titre: "Statut",
@@ -130,6 +133,8 @@ const GROUPS: { titre: string; items: FilterDef[] }[] = [
     items: [
       { key: "possede", label: "✔ Je l'ai déjà", test: (g, owned) => owned.has(g.titre.toLowerCase()) },
       { key: "manque", label: "🎁 Pas encore", test: (g, owned) => !owned.has(g.titre.toLowerCase()) },
+      { key: "steam", label: "🎮 Dans mon Steam", test: (g, owned) => !!owned.get(g.titre.toLowerCase())?.includes("steam") },
+      { key: "psn", label: "🕹️ Dans mon PlayStation", test: (g, owned) => !!owned.get(g.titre.toLowerCase())?.includes("psn") },
     ],
   },
 ];
@@ -199,7 +204,7 @@ type Indexed = { g: Game; key: string; hay: string; cats: CategoryKey[]; toks: s
 const splitCsv = (s: string | null) => new Set((s ?? "").split(",").filter(Boolean));
 
 export function GamesView({
-  games, list, canManage, lists = [], ownedTitles = [], showOwned = false, gerables = [],
+  games, list, canManage, lists = [], possessions = [], showOwned = false, gerables = [],
 }: {
   games: Game[];
   list: ListMeta;
@@ -207,7 +212,8 @@ export function GamesView({
   lists?: { slug: string; name: string }[];
   /** slugs des listes que l'utilisateur peut modifier — la vue agrégée en mêle plusieurs */
   gerables?: string[];
-  ownedTitles?: string[];
+  /** ce que l'utilisateur possède, avec la provenance (Steam, PlayStation) */
+  possessions?: { titre: string; sources: string[] }[];
   showOwned?: boolean;
 }) {
   // ── état des filtres : local, jamais routé ──────────────────────────
@@ -287,7 +293,10 @@ export function GamesView({
     return () => clearTimeout(t);
   }, [q, cats, sousTags, platformFilter, active, plages, sansInfo, sortKey, sortDir, vue, epingler]);
 
-  const owned = useMemo(() => new Set(ownedTitles.map((t) => t.toLowerCase())), [ownedTitles]);
+  const owned: Possedes = useMemo(
+    () => new Map(possessions.map((p) => [p.titre.toLowerCase(), p.sources])),
+    [possessions]
+  );
   const groups = useMemo(() => GROUPS.filter((g) => g.titre !== "Ma bibliothèque" || showOwned), [showOwned]);
 
   // ── index calculé une seule fois ────────────────────────────────────

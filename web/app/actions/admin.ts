@@ -11,6 +11,19 @@ import { enrichGame } from "@/lib/enrich.mjs";
 import { toRow, recPourRescan } from "@/lib/game-row.mjs";
 import { rafraichir } from "@/lib/completer.mjs";
 import { FICHES_NUES, limiteAnciennes } from "@/lib/admin-stats";
+import { diagnostiquer } from "@/lib/diagnostics.mjs";
+
+/**
+ * Teste pour de vrai chaque accès d'API (Steam, IGDB, ITAD, YouTube, Drive, IA, Upstash).
+ * Réservé aux admins : les réponses disent ce qui est configuré côté serveur.
+ */
+export const verifierAcces = authActionClient
+  .inputSchema(z.object({}))
+  .action(async ({ ctx }) => {
+    assertAdmin(ctx.user);
+    if (!(await allow("enrich", `u:${ctx.user.id}`))) throw new Error("Trop de vérifications d'affilée — patiente une minute.");
+    return { services: await diagnostiquer(envApis()) };
+  });
 
 /** jeux enrichis par appel : 4 en parallèle, ~20 s — large marge sous la coupure de 60 s */
 const TAILLE_LOT = 8;

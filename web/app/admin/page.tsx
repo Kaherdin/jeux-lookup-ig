@@ -4,6 +4,7 @@ import { estAdmin } from "@/lib/admin";
 import { etatCatalogue, COUT_PAR_JEU_USD } from "@/lib/admin-stats";
 import { SiteHeader } from "@/components/site-header";
 import { AdminEnrichissement } from "@/components/admin-enrichissement";
+import { AdminAcces } from "@/components/admin-acces";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -42,6 +43,13 @@ export default async function Page() {
             </div>
           ))}
         </div>
+
+        <h2 className="mt-8 text-lg font-semibold">Accès aux API</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Chaque service est appelé pour de vrai : une clé posée mais refusée (restreinte par référent, quota épuisé,
+          révoquée) ne se voit pas autrement.
+        </p>
+        <AdminAcces />
 
         <h2 className="mt-8 text-lg font-semibold">Enrichir le catalogue</h2>
         <p className="mt-1 text-sm text-muted-foreground">
