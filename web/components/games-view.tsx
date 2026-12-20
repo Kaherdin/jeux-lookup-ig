@@ -406,16 +406,25 @@ export function GamesView({
     return out;
   }, [panel, index, keep, owned]);
 
-  const stats = useMemo(() => {
-    const base: [string, number][] = [
-      ["Jeux", games.length], ["Dispo", games.filter((g) => g.dispo).length],
-      ["Gratuits", games.filter((g) => g.gratuit).length], ["Bons plans", games.filter((g) => g.bonPlan).length],
-      ["Coop", games.filter((g) => md(g).coop).length],
-    ];
-    if (showOwned) base.push(["Déjà à moi", games.filter((g) => owned.has(g.titre.toLowerCase())).length]);
-    else base.push(["PvP", games.filter((g) => md(g).pvp).length]);
-    return base;
+  /**
+   * Raccourcis de filtre : les filtres les plus utiles, avec leur compte sur la liste
+   * entière. Un clic = le filtre du panneau, coché ou décoché — ce sont les MÊMES
+   * filtres, pas des chiffres décoratifs. Un raccourci à 0 ne sert à rien : masqué.
+   */
+  const raccourcis = useMemo(() => {
+    const cles = ["dispo", "bonPlan", "gratuit", "coop", "canape", ...(showOwned ? ["manque", "possede"] : ["pvp"])];
+    return cles
+      .map((k) => findFilter(k)!)
+      .map((f) => ({ key: f.key, label: f.label, n: games.filter((g) => f.test(g, owned)).length }))
+      .filter((r) => r.n > 0);
   }, [games, owned, showOwned]);
+
+  // « À jouer maintenant » : replié par défaut, l'état est retenu d'une visite à l'autre
+  const [heroOuvert, setHeroOuvert] = useState(false);
+  useEffect(() => { setHeroOuvert(localStorage.getItem("hero-ouvert") === "1"); }, []);
+  const basculerHero = useCallback(() => {
+    setHeroOuvert((o) => { localStorage.setItem("hero-ouvert", o ? "0" : "1"); return !o; });
+  }, []);
 
   const toggleFilter = useCallback((k: string) => {
     setActive((prev) => {
@@ -758,26 +767,42 @@ export function GamesView({
         <DiscoverView lists={lists} criteres={criteres} />
       ) : (
       <>
-      {/* stats */}
-      <div className="flex flex-wrap gap-2.5">
-        {stats.map(([l, v]) => (
-          <div key={l} className="min-w-[92px] rounded-xl border bg-card px-4 py-2.5">
-            <div className="text-2xl font-bold">{v}</div>
-            <div className="text-xs text-muted-foreground">{l}</div>
-          </div>
-        ))}
+      {/* une seule ligne : le compte, puis des raccourcis de filtre cliquables */}
+      <div className="flex flex-wrap items-center gap-1.5 text-sm">
+        <span className="mr-1 text-muted-foreground">
+          <b className="text-foreground">{shown.length}</b> jeu{shown.length > 1 ? "x" : ""}
+          {shown.length !== games.length ? ` sur ${games.length}` : ""}
+        </span>
+        {raccourcis.map((r) => {
+          const on = active.has(r.key);
+          return (
+            <button key={r.key} type="button" onClick={() => toggleFilter(r.key)} aria-pressed={on}
+              title={on ? "Clique pour retirer ce filtre" : `Ne garder que : ${r.label.replace(/^\S+\s/, "")}`}
+              className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition",
+                on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary hover:text-foreground text-muted-foreground")}>
+              {r.label} <span className={cn("font-semibold", on ? "" : "text-foreground")}>{r.n}</span>
+              {on && <X className="h-3 w-3" />}
+            </button>
+          );
+        })}
+        {hero.length > 0 && (
+          <button type="button" onClick={basculerHero} aria-expanded={heroOuvert}
+            className={cn("ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition hover:bg-muted",
+              heroOuvert ? "text-foreground" : "text-muted-foreground")}>
+            🔥 À jouer maintenant {heroOuvert ? "▴" : "▾"}
+          </button>
+        )}
       </div>
 
-      {/* hero */}
-      {hero.length > 0 && (
-        <div className="rounded-2xl border bg-gradient-to-br from-primary/10 to-transparent p-4">
-          <h2 className="mb-3 text-sm font-semibold">🔥 À jouer maintenant — dispo &amp; bien noté</h2>
-          <div className="flex gap-3 overflow-x-auto pb-1">
+      {/* hero : replié par défaut, une bande fine quand on l'ouvre */}
+      {hero.length > 0 && heroOuvert && (
+        <div className="rounded-xl border bg-gradient-to-br from-primary/10 to-transparent p-2.5">
+          <div className="flex gap-2 overflow-x-auto pb-1">
             {hero.map((g) => {
               const p = prixVal(g), dev = g.prix?.devise ?? g.prixPsn?.devise ?? "CHF";
               return (
                 <Link key={g.id} href={gameHref(g.listSlug ?? list.slug, g.titre)}
-                  className="min-w-[190px] rounded-xl border bg-card p-3 transition hover:-translate-y-0.5 hover:border-primary">
+                  className="min-w-[170px] max-w-[200px] rounded-lg border bg-card px-2.5 py-1.5 transition hover:border-primary">
                   <div className="truncate text-sm font-bold">{g.titre}</div>
                   <div className="text-xs text-muted-foreground">⭐ {noteVal(g)} · {g.gratuit ? "Gratuit" : p != null ? `${p} ${dev}` : "—"}</div>
                 </Link>
@@ -786,11 +811,6 @@ export function GamesView({
           </div>
         </div>
       )}
-
-      <div className="text-sm text-muted-foreground">
-        {shown.length} jeu{shown.length > 1 ? "x" : ""} affiché{shown.length > 1 ? "s" : ""}
-        {shown.length !== games.length ? ` sur ${games.length}` : ""}
-      </div>
 
       {/* liste, ou état vide */}
       {games.length === 0 ? (
