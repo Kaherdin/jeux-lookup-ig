@@ -12,7 +12,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="fr" suppressHydrationWarning>
       <body className="min-h-screen antialiased">
-        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
+        <ThemeProvider attribute="class" defaultTheme="ardoise" themes={["light", "creme", "ardoise", "dark"]} enableSystem={false}>
           {children}
           <Toaster richColors position="top-center" />
         </ThemeProvider>

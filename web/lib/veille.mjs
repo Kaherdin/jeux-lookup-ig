@@ -52,7 +52,7 @@ export function lireFlux(xml) {
 }
 
 /** Toutes les sources → des « publications » au format attendu par ingerer(), les plus récentes d'abord. */
-export async function lireSources({ joursMax = 14, sources = SOURCES } = {}) {
+export async function lireSources({ joursMax = 21, sources = SOURCES } = {}) {
   const depuis = Date.now() - joursMax * 86_400_000;
   const parSource = await Promise.all(sources.map(async (s) => {
     const url = s.type === "youtube" ? `https://www.youtube.com/feeds/videos.xml?channel_id=${s.id}` : s.url;
@@ -95,7 +95,7 @@ export async function listeVeille(prisma) {
     data: {
       name: "🔭 Veille",
       slug: SLUG_VEILLE,
-      description: "Repérés chaque jour sur YouTube et dans les flux RSS, triés selon mes goûts : coop à 4 sur PC, local, petits jeux solo, pépites. Retire ce qui ne te dit rien, range le reste dans tes listes.",
+      description: "Repérés chaque semaine sur YouTube et dans les flux RSS, triés selon mes goûts : coop à 4 sur PC, local, petits jeux solo, pépites. Retire ce qui ne te dit rien, range le reste dans tes listes.",
       isPublic: true,
       ownerId: owner?.id ?? null,
     },

@@ -47,10 +47,10 @@ const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", 
  * Une ligne = une grille, pas un <tr>. Le tableau HTML rendait la virtualisation
  * pénible (largeurs recalculées au fil du défilement) ; en grille, les colonnes sont
  * déclarées une fois pour toutes et on peut positionner les lignes librement.
- * Les colonnes tombent avec la largeur d'écran : 3 sur mobile, 5 dès md, 8 dès lg.
+ * Les colonnes tombent avec la largeur d'écran : 3 sur mobile, 5 dès md, 8 dès xl (1280 px : en dessous, la vignette et le titre manqueraient de place).
  */
 const GRILLE =
-  "grid grid-cols-[32px_minmax(0,1fr)_88px] gap-2 md:grid-cols-[36px_minmax(0,2fr)_minmax(150px,1fr)_120px_100px] lg:grid-cols-[36px_minmax(0,2fr)_minmax(150px,1fr)_130px_104px_80px_72px_136px]";
+  "grid grid-cols-[28px_minmax(0,1fr)_56px] gap-2 md:grid-cols-[36px_minmax(0,2fr)_minmax(150px,1fr)_120px_100px] xl:grid-cols-[36px_minmax(0,2fr)_minmax(150px,1fr)_130px_104px_80px_72px_136px]";
 /** hauteur approximative d'une ligne, affinée à la mesure */
 const HAUTEUR_LIGNE = 116;
 
@@ -827,9 +827,9 @@ export function GamesView({
             <button className="hidden text-left hover:text-foreground md:block" onClick={() => changeSort("type")}>Type{arrow("type")}</button>
             <button className="hidden text-left hover:text-foreground md:block" onClick={() => changeSort("prix")}>Prix{arrow("prix")}</button>
             <button className="text-left hover:text-foreground" onClick={() => changeSort("note")}>Note{arrow("note")}</button>
-            <button className="hidden text-left hover:text-foreground lg:block" onClick={() => changeSort("joueurs")}>Joueurs{arrow("joueurs")}</button>
-            <button className="hidden text-left hover:text-foreground lg:block" onClick={() => changeSort("duree")}>Durée{arrow("duree")}</button>
-            <button className="hidden text-left hover:text-foreground lg:block" onClick={() => changeSort("sortie")}>Sortie{arrow("sortie")}</button>
+            <button className="hidden text-left hover:text-foreground xl:block" onClick={() => changeSort("joueurs")}>Joueurs{arrow("joueurs")}</button>
+            <button className="hidden text-left hover:text-foreground xl:block" onClick={() => changeSort("duree")}>Durée{arrow("duree")}</button>
+            <button className="hidden text-left hover:text-foreground xl:block" onClick={() => changeSort("sortie")}>Sortie{arrow("sortie")}</button>
           </div>
 
           <div ref={listeRef} className="relative" style={{ height: virt.getTotalSize() }}>
@@ -1003,7 +1003,7 @@ function Thumb({ g, href, onOpen }: { g: Game; href: string; onOpen: () => void 
 
   return (
     <div onMouseEnter={enter} onMouseLeave={leave}
-      className="group relative aspect-video w-[120px] shrink-0 overflow-hidden rounded-md bg-muted sm:w-[168px]">
+      className="group relative aspect-video w-[88px] shrink-0 overflow-hidden rounded-md bg-muted sm:w-[120px] 2xl:w-[168px]">
       {g.image
         ? <img src={g.image} loading="lazy" alt="" className="h-full w-full object-cover" />
         : <div className="flex h-full w-full items-center justify-center text-2xl">🎮</div>}
@@ -1070,9 +1070,9 @@ const Row = memo(function Row({
       <div className="flex min-w-0 items-start gap-3">
         <Thumb g={g} href={href} onOpen={() => onOpen(g)} />
         <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex items-baseline gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-2">
             <Link href={href} onClick={(e) => { if (clicSimple(e)) { e.preventDefault(); onOpen(g); } }}
-              className="min-w-0 truncate text-left text-[15px] font-bold hover:text-primary hover:underline">{g.titre}</Link>
+              className="min-w-0 max-w-full truncate text-left text-[15px] font-bold hover:text-primary hover:underline">{g.titre}</Link>
             {/* statut : des pastilles expliquées au survol, plutôt qu'une colonne entière */}
             <span className="flex shrink-0 items-center gap-1 text-[13px]">
               {possede && <span title="déjà dans ma bibliothèque">✔</span>}
@@ -1087,9 +1087,9 @@ const Row = memo(function Row({
           </div>
           <div className="truncate text-xs text-muted-foreground">{[g.genre, g.univers].filter(Boolean).join(" · ")}</div>
           <div className="flex flex-wrap items-center gap-1">
-            {m.solo && <Tag className="bg-violet-500/15 text-violet-400">🎯 Solo</Tag>}
-            {m.coop && <Tag className="bg-teal-500/15 text-teal-400">👥 Coop</Tag>}
-            {m.pvp && <Tag className="bg-pink-500/15 text-pink-400">⚔️ PvP</Tag>}
+            {m.solo && <Tag className="bg-violet-500/15 text-violet-700 dark:text-violet-300">🎯 Solo</Tag>}
+            {m.coop && <Tag className="bg-teal-500/15 text-teal-700 dark:text-teal-300">👥 Coop</Tag>}
+            {m.pvp && <Tag className="bg-pink-500/15 text-pink-700 dark:text-pink-300">⚔️ PvP</Tag>}
             {!m.solo && !m.coop && !m.pvp && m.multi && <Tag className="bg-muted text-muted-foreground">🌐 Multi</Tag>}
             {!!g.plateformes.length && (
               <span className="truncate text-[11px] text-muted-foreground" title={g.plateformes.join(" · ")}>
@@ -1098,9 +1098,9 @@ const Row = memo(function Row({
             )}
           </div>
           <div className="flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
-            {detail && <span>{detail}</span>}
-            {/* sous lg la durée n'a pas de colonne à elle : elle reste dans la ligne de méta */}
-            {g.dureeVie && <span className="lg:hidden" title="durée de vie approximative">⏱ {g.dureeVie}</span>}
+            {detail && <span className="hidden sm:inline">{detail}</span>}
+            {/* sous xl la durée n'a pas de colonne à elle : elle reste dans la ligne de méta */}
+            {g.dureeVie && <span className="xl:hidden" title="durée de vie approximative">⏱ {g.dureeVie}</span>}
             {g.ajouteLe && <span title={`ajouté le ${g.ajouteLe}`}>+ {fmtJour(g.ajouteLe)}</span>}
             {g.urlSteam && <a href={g.urlSteam} target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline">Steam ↗</a>}
             {g.urlPsn && <a href={g.urlPsn} target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline">PS ↗</a>}
@@ -1131,7 +1131,7 @@ const Row = memo(function Row({
             title="prix relevé sur le PlayStation Store">
             {p == null ? "" : "PS "}{g.prixPsn.prix} {g.prixPsn.devise}
             {g.prixPsn.reducPct > 0 && <span className="ml-1 text-orange-500">-{g.prixPsn.reducPct}%</span>}
-            {g.prixPsn.plusInclus && <span className="ml-1 text-sky-400" title="compris dans le PlayStation Plus">PS+</span>}
+            {g.prixPsn.plusInclus && <span className="ml-1 text-sky-700 dark:text-sky-300" title="compris dans le PlayStation Plus">PS+</span>}
           </div>
         )}
         {p == null && g.prixPsn && <div className="text-[11px] text-muted-foreground">PlayStation Store</div>}
@@ -1154,14 +1154,14 @@ const Row = memo(function Row({
         <Popularite g={g} />
       </div>
 
-      <div className="hidden text-sm lg:block">{g.nbJoueurs || <span className="text-muted-foreground">—</span>}</div>
+      <div className="hidden text-sm xl:block">{g.nbJoueurs || <span className="text-muted-foreground">—</span>}</div>
 
       {/* durée de vie : approximative par nature (« ~12h »), d'où l'infobulle */}
-      <div className="hidden whitespace-nowrap text-sm lg:block" title={g.dureeVie ? "durée de vie approximative" : undefined}>
+      <div className="hidden whitespace-nowrap text-sm xl:block" title={g.dureeVie ? "durée de vie approximative" : undefined}>
         {g.dureeVie || <span className="text-muted-foreground">—</span>}
       </div>
 
-      <div className="hidden text-sm lg:block">
+      <div className="hidden text-sm xl:block">
         {txt ? <span className={released ? "font-bold text-emerald-500" : "text-muted-foreground"}>{txt}</span>
           : <span className="text-muted-foreground">{g.sortiePrec || "—"}</span>}
       </div>

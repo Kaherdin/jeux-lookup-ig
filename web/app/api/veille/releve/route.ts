@@ -9,8 +9,8 @@ export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 /**
- * Relève quotidienne de la veille (vercel.json → crons) : chaînes YouTube + flux RSS,
- * une douzaine de vidéos/articles par jour (un appel IA chacun), rangés dans « Veille »
+ * Relève HEBDOMADAIRE de la veille (le lundi, vercel.json → crons) : chaînes YouTube + flux RSS,
+ * une trentaine de vidéos/articles par passe (un appel Claude Haiku chacun, ~5 centimes la passe), rangés dans « Veille »
  * selon mes goûts. Fermée sans CRON_SECRET : chaque passe coûte des appels IA.
  */
 export async function GET(req: NextRequest) {
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   }
   const debut = Date.now();
   try {
-    const r = await releverVeille(prisma, envApis(), { max: 12, avant: debut + 200_000 });
+    const r = await releverVeille(prisma, envApis(), { max: 30, avant: debut + 240_000 });
     invalidateCaches();
     revalidatePath("/");
     revalidatePath(`/l/${SLUG_VEILLE}`);
