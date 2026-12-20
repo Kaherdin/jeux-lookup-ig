@@ -93,6 +93,11 @@ function Tag({ children, className, title }: { children: React.ReactNode; classN
 /** `owned` : titre en minuscules → provenances (« steam », « psn »). Une Map, pas un Set,
  *  pour que « ma bibliothèque Steam » se filtre comme dans Steam. */
 type Possedes = Map<string, string[]>;
+const PARTIES_COURTES = /rogue|party|arcade|brawl|versus|course|racing|fighting/i;
+const estRapide = (g: Game) => {
+  const d = dureeVal(g);
+  return (d > 0 && d <= 15) || PARTIES_COURTES.test(`${g.genre ?? ""} ${g.themes ?? ""}`);
+};
 type FilterDef = { key: string; label: string; test: (g: Game, owned: Possedes) => boolean };
 const GROUPS: { titre: string; items: FilterDef[] }[] = [
   {
@@ -102,6 +107,9 @@ const GROUPS: { titre: string; items: FilterDef[] }[] = [
       { key: "gratuit", label: "🆓 Gratuit", test: (g) => !!g.gratuit },
       { key: "bonPlan", label: "💸 Bon plan", test: (g) => !!g.bonPlan },
       { key: "bienNote", label: "⭐ Bien noté", test: (g) => !!g.bienNote },
+      // « rapide » = vite fini (15 h max) OU des parties courtes (roguelite, party, arcade),
+      // même quand la durée totale affichée est longue
+      { key: "rapide", label: "⚡ Rapide", test: estRapide },
       { key: "aVenir", label: "🔜 À venir", test: aVenir },
       { key: "sorti", label: "📅 Déjà sorti", test: (g) => !aVenir(g) },
     ],
@@ -412,7 +420,7 @@ export function GamesView({
    * filtres, pas des chiffres décoratifs. Un raccourci à 0 ne sert à rien : masqué.
    */
   const raccourcis = useMemo(() => {
-    const cles = ["dispo", "bonPlan", "gratuit", "coop", "canape", ...(showOwned ? ["manque", "possede"] : ["pvp"])];
+    const cles = ["dispo", "bonPlan", "rapide", "gratuit", "coop", "canape", ...(showOwned ? ["manque", "possede"] : ["pvp"])];
     return cles
       .map((k) => findFilter(k)!)
       .map((f) => ({ key: f.key, label: f.label, n: games.filter((g) => f.test(g, owned)).length }))
