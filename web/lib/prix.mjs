@@ -27,6 +27,39 @@ async function post(chemin, key, corps) {
   return r.json();
 }
 
+/**
+ * Les prix s'affichent en francs suisses. ITAD n'a pas de marché suisse : pour
+ * country=CH il répond en EUR (parfois en USD/GBP selon la boutique). On convertit
+ * au taux du jour de la BCE (frankfurter.dev, gratuit, sans clé) ; s'il ne répond
+ * pas, un taux de repli prudent — un prix à 2 % près vaut mieux qu'un prix en euros.
+ */
+const REPLI_CHF = { EUR: 0.93, USD: 0.87, GBP: 1.11 };
+export async function tauxVersChf() {
+  try {
+    const r = await fetch("https://api.frankfurter.dev/v1/latest?from=CHF&to=EUR,USD,GBP");
+    const j = await r.json();
+    // j.rates.EUR = combien d'euros pour 1 CHF → 1 EUR = 1 / j.rates.EUR CHF
+    const t = Object.fromEntries(Object.entries(j.rates ?? {}).map(([d, v]) => [d, 1 / v]));
+    return t.EUR ? { ...t, CHF: 1, source: `BCE ${j.date}` } : { ...REPLI_CHF, CHF: 1, source: "repli" };
+  } catch {
+    return { ...REPLI_CHF, CHF: 1, source: "repli" };
+  }
+}
+const arrondi = (n) => (n == null ? n : Math.round(n * 100) / 100);
+/** Un deal en CHF ; une devise inconnue reste telle quelle plutôt que d'être mal convertie. */
+export function enChf(deal, taux) {
+  const t = taux[deal.devise];
+  if (!t || deal.devise === "CHF") return deal;
+  return {
+    ...deal,
+    meilleur: arrondi(deal.meilleur * t),
+    regulier: arrondi(deal.regulier == null ? null : deal.regulier * t),
+    plusBasHisto: arrondi(deal.plusBasHisto == null ? null : deal.plusBasHisto * t),
+    devise: "CHF",
+    deviseOrigine: deal.devise,
+  };
+}
+
 const tranches = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
 
 /** Le meilleur prix du jour parmi les boutiques, et ce qui sert à juger une promo. */
@@ -55,6 +88,7 @@ export async function releverPrix(prisma, jeux, env, { ecrire = true } = {}) {
   const key = env.ITAD_KEY;
   if (!key) throw new Error("ITAD_KEY absent");
   const majLe = new Date().toISOString();
+  const taux = await tauxVersChf();
 
   // 1-2. identifiants ITAD manquants : par appid Steam d'abord, par titre ensuite
   const ids = new Map(jeux.filter((g) => g.prix?.itadId).map((g) => [g.id, g.prix.itadId]));
@@ -76,10 +110,11 @@ export async function releverPrix(prisma, jeux, env, { ecrire = true } = {}) {
     for (const node of r ?? []) parItad.set(node.id, node);
   }
 
-  const rapport = { jeux: jeux.length, releves: 0, enPromo: 0, sansPrix: 0, sansId: jeux.length - ids.size };
+  const rapport = { taux: taux.source, jeux: jeux.length, releves: 0, enPromo: 0, sansPrix: 0, sansId: jeux.length - ids.size };
   for (const g of jeux) {
     const itadId = ids.get(g.id);
-    const deal = itadId ? lireDeals(parItad.get(itadId)) : null;
+    const brut = itadId ? lireDeals(parItad.get(itadId)) : null;
+    const deal = brut ? enChf(brut, taux) : null;
     if (!deal) { if (itadId) rapport.sansPrix++; continue; }
     rapport.releves++;
     if (deal.reducPct > 0) rapport.enPromo++;

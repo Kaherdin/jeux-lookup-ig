@@ -22,7 +22,7 @@ type Prix = {
 type Ligne = { id: string; titre: string; image: string | null; note: number | null; prix: Prix; listes: string[] };
 
 const FRAIS_MS = 3 * 24 * 3600 * 1000;
-const fmt = (n: number | null | undefined, d = "EUR") =>
+const fmt = (n: number | null | undefined, d = "CHF") =>
   n == null ? "—" : new Intl.NumberFormat("fr-CH", { style: "currency", currency: d }).format(n);
 const jour = (iso: string) => new Date(iso).toLocaleDateString("fr-CH", { day: "numeric", month: "long" });
 
@@ -92,7 +92,7 @@ function Bloc({ titre, sousTitre, vide, jeux, avecListes }: {
 
 function Carte({ g, avecListes }: { g: Ligne; avecListes?: boolean }) {
   const p = g.prix;
-  const d = p.devise ?? "EUR";
+  const d = p.devise ?? "CHF";
   const auPlusBas = p.plusBasHisto != null && p.meilleur != null && p.meilleur <= p.plusBasHisto;
   return (
     <div className="flex gap-3 rounded-lg border p-2.5 transition hover:bg-muted/40">
