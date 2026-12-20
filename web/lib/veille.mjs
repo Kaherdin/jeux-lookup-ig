@@ -185,7 +185,7 @@ export async function releverVeille(prisma, env, { max = 12, avant = Infinity, d
  */
 const rang = ({ g, raison }) => (raison && raison !== "nouveauté repérée" ? 4 : raison ? 2 : 0) + (g.sortieISO ? 1 : 0);
 
-export async function decouverteDuJour(prisma, userId, jour = new Date().toISOString().slice(0, 10)) {
+export async function decouvertesDuJour(prisma, userId, jour = new Date().toISOString().slice(0, 10), n = 5) {
   const jeux = await prisma.game.findMany({
     where: {
       items: { some: { list: { slug: { in: [SLUG_VEILLE, "decouvertes"] } } } },
@@ -193,7 +193,7 @@ export async function decouverteDuJour(prisma, userId, jour = new Date().toISOSt
     },
     select: {
       id: true, titre: true, image: true, genre: true, note: true, metacritic: true, steamPct: true, sortieISO: true,
-      dureeVie: true, nbJoueursMax: true, joueursLocalMax: true, joueursOnlineMax: true, modes: true, modesDetail: true,
+      dureeVie: true, nbJoueurs: true, nbJoueursMax: true, joueursLocalMax: true, joueursOnlineMax: true, modes: true, modesDetail: true,
       plateformes: true, steamAppId: true, comingSoon: true, prix: true, prixSteam: true, reducPct: true, urlSteam: true,
       description: true, trailerYoutube: true,
       items: { select: { list: { select: { slug: true } } } },
@@ -204,15 +204,30 @@ export async function decouverteDuJour(prisma, userId, jour = new Date().toISOSt
   const tries = (libres.length ? libres : jeux)
     .map((g) => ({ g, raison: gout(g, { fiable: true }) }))
     // un profil précis (coop, local, solo court) passe avant « nouveauté repérée », une date connue avant l'inconnu
-    .sort((a, b) => (rang(b) - rang(a)) || ((b.g.note ?? b.g.metacritic ?? 0) - (a.g.note ?? a.g.metacritic ?? 0)) || (b.g.sortieISO ?? "").localeCompare(a.g.sortieISO ?? ""))
-    ;
-  // on tire parmi les meilleurs profils seulement (au moins 3 candidats pour varier les jours)
+    .sort((a, b) => (rang(b) - rang(a)) || ((b.g.note ?? b.g.metacritic ?? 0) - (a.g.note ?? a.g.metacritic ?? 0)) || (b.g.sortieISO ?? "").localeCompare(a.g.sortieISO ?? ""));
+  // on tire parmi les meilleurs profils (au moins 3n candidats pour que les jours varient)
   const forts = tries.filter((c) => rang(c) >= 4).length;
-  const pool = tries.slice(0, Math.min(30, Math.max(3, forts)));
-  if (!pool.length) return null;
+  const pool = tries.slice(0, Math.min(40, Math.max(n * 3, forts)));
+  if (!pool.length) return [];
+  // mélange déterministe : la même sélection toute la journée, une autre demain
   let h = 0;
   for (const c of jour) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const { g, raison } = pool[h % pool.length];
-  const { items, ...jeu } = g;
-  return { ...jeu, raison, depuisVeille: items.some((i) => i.list.slug === SLUG_VEILLE) };
+  const alea = () => ((h = (h * 1103515245 + 12345) >>> 0) / 2 ** 32);
+  const melange = pool.map((c) => ({ c, k: alea() })).sort((x, y) => x.k - y.k).map((x) => x.c);
+  // variété : un profil (« coop à 4 », « petit jeu solo »…) chacun avant de doubler
+  const choix = [], vus = new Set();
+  for (const c of melange) if (choix.length < n && !vus.has(c.raison)) { choix.push(c); vus.add(c.raison); }
+  for (const c of melange) if (choix.length < n && !choix.includes(c)) choix.push(c);
+  // la vedette (en tête) : celle qui a une bande-annonce, de préférence
+  const vedette = (c) => (c.g.trailerYoutube ? 2 : 0) + (c.raison && c.raison !== "nouveauté repérée" ? 1 : 0);
+  choix.sort((x, y) => vedette(y) - vedette(x));
+  return choix.map(({ g, raison }) => {
+    const { items, ...jeu } = g;
+    return { ...jeu, raison, depuisVeille: items.some((i) => i.list.slug === SLUG_VEILLE) };
+  });
+}
+
+/** compatibilité : la première découverte seule */
+export async function decouverteDuJour(prisma, userId, jour) {
+  return (await decouvertesDuJour(prisma, userId, jour, 5))[0] ?? null;
 }
