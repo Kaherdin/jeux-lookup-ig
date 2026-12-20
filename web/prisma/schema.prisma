@@ -157,6 +157,8 @@ model ListItem {
   list     List     @relation(fields: [listId], references: [id], onDelete: Cascade)
   game     Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
   ajouteLe DateTime @default(now())
+  /// « où j'en suis » : note libre du propriétaire de la liste sur ce jeu (acte, objectif…)
+  progression String?
 
   @@id([listId, gameId])
   @@index([gameId])

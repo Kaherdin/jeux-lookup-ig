@@ -135,6 +135,21 @@ export const removeManyFromList = authActionClient
     return { removed: res.count, slug: list.slug, name: list.name };
   });
 
+/**
+ * « Où j'en suis » sur un jeu d'une liste : une note libre (acte, objectif, perso…),
+ * propre à CETTE liste. Vide = on l'efface. Même droit que retirer un jeu.
+ */
+export const setProgression = authActionClient
+  .inputSchema(z.object({ slug: z.string(), id: z.string(), texte: z.string().max(200) }))
+  .action(async ({ parsedInput: { slug, id, texte }, ctx }) => {
+    const list = await assertCanManage(slug, ctx.user);
+    const t = texte.trim();
+    const res = await prisma.listItem.updateMany({ where: { listId: list.id, gameId: id }, data: { progression: t || null } });
+    if (!res.count) throw new Error("Jeu introuvable dans cette liste.");
+    revalidatePath(`/l/${slug}`);
+    return { texte: t };
+  });
+
 // moteur de découverte IGDB (filtres plateforme / genre / mode / coop local / joueurs / note)
 export const discoverGames = openActionClient
   .inputSchema(z.object({

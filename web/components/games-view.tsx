@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn, slugifyTitle, gameHref } from "@/lib/utils";
 import { useAction } from "next-safe-action/hooks";
-import { gameDetail, removeManyFromList, copyToList } from "@/app/actions/games";
+import { gameDetail, removeManyFromList, copyToList, setProgression } from "@/app/actions/games";
 import { SelectionBar } from "@/components/selection-bar";
 import { SaveFilterList } from "@/components/save-filter-list";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -213,8 +213,10 @@ type Indexed = { g: Game; key: string; hay: string; cats: CategoryKey[]; toks: s
 const splitCsv = (s: string | null) => new Set((s ?? "").split(",").filter(Boolean));
 
 export function GamesView({
-  games, list, canManage, lists = [], possessions = [], showOwned = false, gerables = [],
+  games, list, canManage, lists = [], possessions = [], showOwned = false, gerables = [], progressions = {},
 }: {
+  /** « où j'en suis » par jeu (id → texte), propre à la liste affichée */
+  progressions?: Record<string, string>;
   games: Game[];
   list: ListMeta;
   canManage: boolean;
@@ -537,6 +539,17 @@ export function GamesView({
   }, [executerRetrait, list.slug]);
   const retirerUn = useCallback((g: Game) => retirer([g.id]), [retirer]);
 
+  // ── « où j'en suis » : affiché tout de suite, enregistré en arrière-plan ──
+  const [progres, setProgres] = useState<Record<string, string>>(progressions);
+  const progresAction = useAction(setProgression, {
+    onError: ({ error }) => toast.error(error.serverError ?? "Impossible d'enregistrer où tu en es."),
+  });
+  const executerProgres = progresAction.execute;
+  const noterProgres = useCallback((g: Game, texte: string) => {
+    setProgres((p) => ({ ...p, [g.id]: texte.trim() }));
+    executerProgres({ slug: list.slug, id: g.id, texte });
+  }, [executerProgres, list.slug]);
+
   /**
    * Virtualisation : on ne rend que la vingtaine de lignes visibles, quelle que soit
    * la taille de la liste. Le tri et le filtre, eux, portent toujours sur la TOTALITÉ
@@ -851,7 +864,8 @@ export function GamesView({
                     possede={showOwned && owned.has(it.key)}
                     checked={selected.has(it.g.id)}
                     onCheck={onCheck} onOpen={onOpen}
-                    onRemove={retirable ? retirerUn : undefined} listName={list.name} />
+                    onRemove={retirable ? retirerUn : undefined} listName={list.name}
+                    progres={progres[it.g.id]} onProgres={retirable ? noterProgres : undefined} />
                 </div>
               );
             })}
@@ -944,6 +958,35 @@ function Fourchette({
         </Select>
       </div>
     </div>
+  );
+}
+
+/**
+ * « 📍 Où j'en suis » : une ligne sous le titre. Un clic pour l'écrire, Entrée ou clic
+ * ailleurs pour garder, Échap pour annuler. Sans droit d'écriture : affichée si remplie.
+ */
+function Progression({ g, texte, onSave }: { g: Game; texte?: string; onSave?: (g: Game, t: string) => void }) {
+  const [edition, setEdition] = useState(false);
+  if (!onSave && !texte) return null;
+  if (edition && onSave) {
+    return (
+      <input autoFocus defaultValue={texte ?? ""} maxLength={200} aria-label={`Où j'en suis dans ${g.titre}`}
+        placeholder="Acte 2, boss suivant, build…"
+        className="w-full max-w-md rounded-md border bg-background px-2 py-1 text-xs"
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") { e.currentTarget.value = texte ?? ""; setEdition(false); }
+        }}
+        onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== (texte ?? "")) onSave(g, v); setEdition(false); }} />
+    );
+  }
+  if (!onSave) return <p className="text-xs font-medium text-primary">📍 {texte}</p>;
+  return (
+    <button type="button" onClick={() => setEdition(true)}
+      className={cn("block max-w-full truncate rounded text-left text-xs transition hover:text-primary",
+        texte ? "font-medium text-primary" : "text-muted-foreground/70 hover:underline")}>
+      📍 {texte || "Où j'en suis ?"}
+    </button>
   );
 }
 
@@ -1043,8 +1086,9 @@ function Thumb({ g, href, onOpen }: { g: Game; href: string; onOpen: () => void 
 // mémoïsée : une frappe ou un clic de filtre ne re-rend que les lignes qui changent
 // vraiment (props toutes primitives, `onCheck` stable côté parent).
 const Row = memo(function Row({
-  it, slug, possede, checked, onCheck, onOpen, onRemove, listName,
+  it, slug, possede, checked, onCheck, onOpen, onRemove, listName, progres, onProgres,
 }: {
+  progres?: string; onProgres?: (g: Game, texte: string) => void;
   it: Indexed; slug: string; possede: boolean; checked: boolean;
   onCheck: (id: string, c: boolean) => void; onOpen: (g: Game) => void;
   /** absent = pas le droit (catalogue, liste-filtre, liste d'un autre) */
@@ -1105,6 +1149,7 @@ const Row = memo(function Row({
               </span>
             )}
           </div>
+          <Progression g={g} texte={progres} onSave={onProgres} />
           <div className="flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
             {detail && <span className="hidden sm:inline">{detail}</span>}
             {/* sous xl la durée n'a pas de colonne à elle : elle reste dans la ligne de méta */}

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
 import { getListBySlug, getGames, getCatalogue, getVisibleLists, getPossessions, droitsSur, accesListe } from "@/lib/store";
+import { prisma } from "@/lib/prisma";
 import { AccesListeDialog } from "./acces-liste";
 import { getSession } from "@/lib/session";
 import { SiteHeader } from "./site-header";
@@ -60,6 +61,9 @@ export async function ListScreen({ slug }: { slug: string }) {
           lists={allLists.map((l) => ({ slug: l.slug, name: l.name }))}
           possessions={possessions}
           showOwned={!!user}
+          progressions={Object.fromEntries((await prisma.listItem.findMany({
+            where: { listId: list.id, progression: { not: null } }, select: { gameId: true, progression: true },
+          })).map((i) => [i.gameId, i.progression as string]))}
         />
       </main>
       {/* mobile : le bouton du haut sort de l'écran dès qu'on descend dans la liste */}
