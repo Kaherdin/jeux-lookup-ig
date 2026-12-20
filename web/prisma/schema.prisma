@@ -244,3 +244,21 @@ model InstagramPost {
   @@index([statut])
   @@map("instagram_post")
 }
+
+/// Une vidéo YouTube ou un article RSS déjà passé par la veille (lib/veille.mjs).
+/// Même forme que InstagramPost, pour partager le moteur d'ingestion : `auteur` = la source,
+/// `legende` = titre + description, `sauveLe` = date de publication.
+model VeilleItem {
+  url        String    @id
+  auteur     String?
+  legende    String?
+  sauveLe    DateTime?
+  /// "jeux" | "sans-jeu" | "non-reconnu" | "deja" | "erreur"
+  statut     String
+  jeux       String[]
+  tentatives Int       @default(1)
+  traiteLe   DateTime  @default(now())
+
+  @@index([statut])
+  @@map("veille_item")
+}

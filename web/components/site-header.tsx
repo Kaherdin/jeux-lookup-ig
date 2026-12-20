@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Search, Library, Sparkles, Percent } from "lucide-react";
+import { Plus, Search, Library, Sparkles, Percent, Telescope } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { estAdmin } from "@/lib/admin";
 import { getPublicLists, getUserLists } from "@/lib/store";
@@ -44,6 +44,9 @@ export async function SiteHeader({
               maintenant au questionnaire, et l'autre devient « Explorer », ce qu'il est */}
           <Button asChild variant="ghost" size="sm">
             <Link href="/soldes"><Percent className="mr-1 h-4 w-4" /> <span className="hidden sm:inline">Soldes</span></Link>
+          </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/l/veille"><Telescope className="mr-1 h-4 w-4" /> <span className="hidden sm:inline">Veille</span></Link>
           </Button>
           <Button asChild variant="ghost" size="sm">
             <Link href="/trouver"><Sparkles className="mr-1 h-4 w-4" /> <span className="hidden sm:inline">Trouve-moi un jeu</span></Link>

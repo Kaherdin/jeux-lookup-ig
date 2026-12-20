@@ -56,9 +56,9 @@ export async function rattacherHistorique(prisma) {
 }
 
 /** la mémoire des publications — absente tant que la migration n'est pas jouée (essai à blanc) */
-async function lireMemoire(prisma, urls, dryRun) {
+async function lireMemoire(prisma, urls, dryRun, memoire) {
   try {
-    return await prisma.instagramPost.findMany({
+    return await prisma[memoire].findMany({
       where: { url: { in: urls } },
       select: { url: true, statut: true, tentatives: true },
     });
@@ -68,9 +68,9 @@ async function lireMemoire(prisma, urls, dryRun) {
   }
 }
 
-async function memoriser(prisma, p, statut, jeux) {
+async function memoriser(prisma, p, statut, jeux, memoire = "instagramPost") {
   const data = { auteur: p.auteur, legende: p.legende?.slice(0, 4000) || null, sauveLe: p.le ? new Date(p.le) : null, statut, jeux };
-  await prisma.instagramPost.upsert({
+  await prisma[memoire].upsert({
     where: { url: p.url },
     create: { url: p.url, ...data },
     update: { ...data, traiteLe: new Date(), ...(statut === "erreur" ? { tentatives: { increment: 1 } } : {}) },
@@ -87,7 +87,14 @@ async function memoriser(prisma, p, statut, jeux) {
  *   fonction Vercel a une durée bornée, ce qui n'est pas fait sera repris à la passe suivante ;
  *   dryRun : lit les légendes et montre les jeux trouvés, sans rien enrichir ni écrire.
  */
-export async function ingerer(prisma, posts, env, { max = 15, avant = Infinity, dryRun = false, log = () => {} } = {}) {
+/*   memoire / liste / source / garder : la veille (lib/veille.mjs) passe par ce même moteur,
+ *   avec sa propre table de mémoire, sa liste, et un filtre de goût sur les fiches enrichies
+ *   (garder(fiche) → false : le jeu entre au catalogue, mais pas dans la liste).
+ */
+export async function ingerer(prisma, posts, env, {
+  max = 15, avant = Infinity, dryRun = false, log = () => {},
+  memoire: table = "instagramPost", liste: maListe = listeDecouvertes, source = "publication Instagram", garder = () => true,
+} = {}) {
   if (!hasLLM(env)) throw new Error("Aucune clé IA (ANTHROPIC_API_KEY ou OPENAI_API_KEY) : les légendes ne peuvent pas être lues.");
 
   const rapport = {
@@ -99,7 +106,7 @@ export async function ingerer(prisma, posts, env, { max = 15, avant = Infinity, 
   if (!posts.length) return rapport;
 
   // 1. ce qui reste à faire : ni déjà lu, ni déjà au catalogue par l'ancien chemin (CSV)
-  const memoire = new Map((await lireMemoire(prisma, posts.map((p) => p.url), dryRun)).map((r) => [r.url, r]));
+  const memoire = new Map((await lireMemoire(prisma, posts.map((p) => p.url), dryRun, table)).map((r) => [r.url, r]));
   const anciens = await prisma.game.findMany({ where: { reel: { contains: "instagram.com" } }, select: { id: true, reel: true, titre: true } });
   const parCode = new Map();
   for (const g of anciens) {
@@ -127,7 +134,7 @@ export async function ingerer(prisma, posts, env, { max = 15, avant = Infinity, 
       const p = lot[curseur++];
       let titres = null;
       if (p.legende) {
-        titres = await llmExtractGamesFromPost({ titre: "", texte: p.legende, source: "publication Instagram" }, env, { strict: true }).catch(() => null);
+        titres = await llmExtractGamesFromPost({ titre: "", texte: p.legende, source }, env, { strict: true }).catch(() => null);
       } else {
         // ancien format d'export : pas de légende, on la relit sur la publication
         const r = await instagramGames(p.url, env).catch(() => null);
@@ -164,8 +171,8 @@ export async function ingerer(prisma, posts, env, { max = 15, avant = Infinity, 
     rapport.nonReconnus.push(...(r.skipped ?? []));
   }
 
-  // 4. écriture : chaque fiche entre au catalogue (ou y est complétée), puis dans Découvertes
-  const liste = await listeDecouvertes(prisma);
+  // 4. écriture : chaque fiche entre au catalogue (ou y est complétée), puis dans sa liste
+  const liste = await maListe(prisma);
   const auteurDe = new Map(extraits.map(({ p }) => [p.url, p]));
   const titresParPost = new Map();
   const ids = [];
@@ -178,13 +185,13 @@ export async function ingerer(prisma, posts, env, { max = 15, avant = Infinity, 
       // déjà au catalogue : on ne touche qu'aux trous (lien de la publication, auteur)
       const maj = completer(existant, { reel: url, createur: post?.auteur ?? null });
       if (Object.keys(maj).length) await prisma.game.update({ where: { id: existant.id }, data: maj });
-      ids.push(existant.id);
+      if (garder(existant)) ids.push(existant.id);
       // deux publications du même lot peuvent citer un jeu que la première vient de créer
       if (!rapport.ajoutes.includes(existant.titre)) rapport.dejaAuCatalogue.push(existant.titre);
     } else if (!g.duplicate) {
       const data = { ...toRow({ ...g, reel: url, createur: post?.auteur ?? "", ajouteLe: post?.le?.slice(0, 10) ?? "" }), cle };
       const jeu = await prisma.game.create({ data });
-      ids.push(jeu.id);
+      if (garder(jeu)) ids.push(jeu.id);
       rapport.ajoutes.push(jeu.titre);
     } else continue;
     if (url) titresParPost.set(url, [...(titresParPost.get(url) ?? []), g.titre]);
@@ -203,10 +210,10 @@ export async function ingerer(prisma, posts, env, { max = 15, avant = Infinity, 
     const statut = titres === null ? "erreur" : !titres.length ? "sans-jeu" : retenus.length ? "jeux" : "non-reconnu";
     if (statut === "erreur") rapport.erreurs++;
     if (statut === "sans-jeu") rapport.sansJeu++;
-    await memoriser(prisma, p, statut, retenus);
+    await memoriser(prisma, p, statut, retenus, table);
     rapport.detail.push({ url: p.url, auteur: p.auteur, titres, retenus, statut });
   }
-  for (const { p, jeux } of connus) await memoriser(prisma, p, "deja", jeux.map((j) => j.titre));
+  for (const { p, jeux } of connus) await memoriser(prisma, p, "deja", jeux.map((j) => j.titre), table);
   rapport.traites = extraits.length + connus.length;
   rapport.dejaAuCatalogue = [...new Set(rapport.dejaAuCatalogue.concat(connus.flatMap((c) => c.jeux.map((j) => j.titre))))];
   return rapport;

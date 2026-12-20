@@ -1,0 +1,218 @@
+/**
+ * Veille : des chaînes YouTube et des flux RSS lus chaque jour, les jeux qu'ils citent
+ * passés par le même moteur que les favoris Instagram (lib/instagram-ingest.mjs), puis
+ * triés par goût : seuls ceux qui me ressemblent entrent dans la liste « Veille ».
+ *
+ * Aucune clé : YouTube publie un flux Atom public par chaîne
+ * (youtube.com/feeds/videos.xml?channel_id=…), les sites publient leur RSS.
+ * Coût : un appel IA par vidéo/article lu, plafonné par passe (`max`).
+ */
+import { ingerer } from "./instagram-ingest.mjs";
+import { releverPrix, SELECT_PRIX } from "./prix.mjs";
+
+export const SLUG_VEILLE = "veille";
+
+/**
+ * Les sources. `tout: true` : chaîne déjà triée sur le volet, chaque vidéo parle d'un jeu
+ * à découvrir. Sinon, seuls les articles dont le titre évoque mes goûts sont lus — un site
+ * d'actualité publie 50 articles par jour, dont 45 sans intérêt (et un appel IA chacun).
+ */
+export const SOURCES = [
+  { nom: "Splattercat", type: "youtube", id: "UC8nZUXCwCTffxthKLtOp6ng", tout: true },
+  { nom: "Wanderbots", type: "youtube", id: "UC2wac-sRkNMPSFEnaOHCL3g", tout: true },
+  { nom: "Retromation", type: "youtube", id: "UC4Xj6emHTXnKHUq8btUuN6A", tout: true },
+  { nom: "Co-Optimus", type: "youtube", id: "UC7KcRG5w9ZfqR9s0pIzVI0w", tout: true },
+  { nom: "Indie Games Plus", type: "rss", url: "https://www.indiegamesplus.com/feed", tout: true },
+  { nom: "Rock Paper Shotgun", type: "rss", url: "https://www.rockpapershotgun.com/feed" },
+  { nom: "Gamekult", type: "rss", url: "https://www.gamekult.com/feed.xml" },
+];
+
+/** ce qu'un titre d'article doit évoquer pour valoir un appel IA */
+export const MOTS_GOUT = /co-?op|coop[ée]ratif|local|couch|canap[ée]|split-?screen|[ée]cran partag[ée]|friends|amis|4 joueurs|four players|party|indie|ind[ée]|roguelike|roguelite|platformer|plateforme|metroidvania|hidden gem|p[ée]pite|underrated|cosy|cozy|relax|short|court|demo|d[ée]mo|next fest|wishlist|best .*games|meilleurs jeux|games like/i;
+
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+
+const entites = (t = "") => t
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+  .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+  .replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+  .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const balise = (bloc, nom) => entites(bloc.match(new RegExp(`<${nom}[^>]*>([\\s\\S]*?)</${nom}>`))?.[1] ?? "");
+
+/** Un flux RSS ou Atom → [{ url, titre, texte, le }] (sans dépendance : les deux formats sont simples). */
+export function lireFlux(xml) {
+  const blocs = xml.match(/<item[\s>][\s\S]*?<\/item>|<entry[\s>][\s\S]*?<\/entry>/g) ?? [];
+  return blocs.map((b) => {
+    const url = balise(b, "link") || b.match(/<link[^>]*href="([^"]+)"/)?.[1] || "";
+    const texte = balise(b, "media:description") || balise(b, "description") || balise(b, "summary") || balise(b, "content:encoded");
+    const le = balise(b, "published") || balise(b, "pubDate") || balise(b, "updated") || null;
+    return { url: url.trim(), titre: balise(b, "title"), texte: texte.slice(0, 1500), le: le && !isNaN(Date.parse(le)) ? new Date(le).toISOString() : null };
+  }).filter((x) => x.url && x.titre);
+}
+
+/** Toutes les sources → des « publications » au format attendu par ingerer(), les plus récentes d'abord. */
+export async function lireSources({ joursMax = 14, sources = SOURCES } = {}) {
+  const depuis = Date.now() - joursMax * 86_400_000;
+  const parSource = await Promise.all(sources.map(async (s) => {
+    const url = s.type === "youtube" ? `https://www.youtube.com/feeds/videos.xml?channel_id=${s.id}` : s.url;
+    try {
+      const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15_000) });
+      if (!r.ok) return { s, items: [], erreur: `HTTP ${r.status}` };
+      return { s, items: lireFlux(await r.text()) };
+    } catch (e) {
+      return { s, items: [], erreur: e instanceof Error ? e.message : String(e) };
+    }
+  }));
+  const posts = [];
+  const etat = [];
+  for (const { s, items, erreur } of parSource) {
+    const gardes = items
+      .filter((i) => !i.le || Date.parse(i.le) >= depuis)
+      .filter((i) => s.tout || MOTS_GOUT.test(i.titre));
+    etat.push({ source: s.nom, lus: items.length, retenus: gardes.length, erreur });
+    for (const i of gardes) {
+      posts.push({ url: i.url, auteur: s.nom, le: i.le, legende: `${i.titre}\n\n${i.texte}`.trim() });
+    }
+  }
+  // une source à la fois, la plus récente d'abord : sans ça, un site d'actualité qui publie
+  // 50 articles par jour prendrait toute la passe et les chaînes triées ne passeraient jamais
+  const parNom = new Map();
+  for (const p of posts.sort((x, y) => (y.le ?? "").localeCompare(x.le ?? ""))) parNom.set(p.auteur, [...(parNom.get(p.auteur) ?? []), p]);
+  const files = [...parNom.values()];
+  const alternes = [];
+  while (files.some((f) => f.length)) for (const f of files) if (f.length) alternes.push(f.shift());
+  return { posts: alternes, etat };
+}
+
+/** La liste « Veille », créée au besoin au nom du premier admin. */
+export async function listeVeille(prisma) {
+  const l = await prisma.list.findUnique({ where: { slug: SLUG_VEILLE } });
+  if (l) return l;
+  const email = (process.env.ADMIN_EMAILS || "").split(",")[0]?.trim().toLowerCase();
+  const owner = email ? await prisma.user.findUnique({ where: { email }, select: { id: true } }) : null;
+  return prisma.list.create({
+    data: {
+      name: "🔭 Veille",
+      slug: SLUG_VEILLE,
+      description: "Repérés chaque jour sur YouTube et dans les flux RSS, triés selon mes goûts : coop à 4 sur PC, local, petits jeux solo, pépites. Retire ce qui ne te dit rien, range le reste dans tes listes.",
+      isPublic: true,
+      ownerId: owner?.id ?? null,
+    },
+  });
+}
+
+const PC = (g) => !!g.steamAppId || (g.plateformes ?? []).some((p) => /pc|windows|steam/i.test(p));
+/** « ~8h », « 5-8h », « 100h+ » → heures (la borne haute), null si inconnu */
+export function heures(duree) {
+  const n = (duree ?? "").match(/\d+/g)?.map(Number);
+  return n?.length ? Math.max(...n) : null;
+}
+
+/**
+ * Mes goûts. Renvoie la raison pour laquelle un jeu me ressemble, ou null.
+ * `fiable` : le jeu vient d'une chaîne triée sur le volet — la présentation est déjà un
+ * signal, une nouveauté sans note peut passer. Un site d'actualité doit apporter mieux.
+ */
+export function gout(g, { fiable = false } = {}) {
+  const note = g.note ?? g.metacritic ?? null;
+  const avis = g.steamPct ?? null;
+  if ((note != null && note < 70) || (avis != null && avis < 70)) return null;
+  const bon = (note != null && note >= 78) || (avis != null && avis >= 85);
+  const m = g.modes ?? {};
+  const d = g.modesDetail ?? {};
+  const max = Math.max(g.nbJoueursMax ?? 0, g.joueursOnlineMax ?? 0, g.joueursLocalMax ?? 0);
+  const h = heures(g.dureeVie);
+  const profil =
+    PC(g) && m.coop && max >= 4 ? "coop à 4 sur PC"
+    : (d.coopCouch || d.pvpCouch) && (g.joueursLocalMax ?? 0) >= 2 ? "en local"
+    : m.coop ? "coop"
+    : m.solo !== false && h != null && h <= 12 ? "petit jeu solo"
+    : /indie/i.test(g.genre ?? "") && note != null && note >= 85 ? "pépite indé"
+    : null;
+  if (bon) return profil ?? (note != null && note >= 88 ? "très bien noté" : null);
+  if (note == null && avis == null) return fiable ? (profil ?? "nouveauté repérée") : (profil?.startsWith("coop") || profil === "en local" ? profil : null);
+  return null;
+}
+
+const FIABLES = new Set(SOURCES.filter((s) => s.tout).map((s) => s.nom));
+
+/**
+ * Range dans « Veille » les jeux relevés qui me ressemblent. Rejouable : il relit toute la
+ * mémoire de veille, donc un réglage des goûts s'applique aussi à ce qui a déjà été lu.
+ * Ne retire rien — ce que j'ai retiré à la main ne revient pas tant qu'il n'est pas relu.
+ */
+export async function rangerVeille(prisma) {
+  const items = await prisma.veilleItem.findMany({ where: { statut: "jeux" }, select: { auteur: true, jeux: true, traiteLe: true } });
+  const fiable = new Map();
+  for (const i of items) for (const t of i.jeux) fiable.set(t, (fiable.get(t) ?? false) || FIABLES.has(i.auteur ?? ""));
+  if (!fiable.size) return { ranges: 0, raisons: {} };
+  const jeux = await prisma.game.findMany({ where: { titre: { in: [...fiable.keys()] } } });
+  const raisons = {};
+  const ids = [];
+  for (const g of jeux) {
+    const r = gout(g, { fiable: fiable.get(g.titre) });
+    if (!r) continue;
+    raisons[g.titre] = r;
+    ids.push(g.id);
+  }
+  const liste = await listeVeille(prisma);
+  const res = ids.length ? await prisma.listItem.createMany({ data: ids.map((gameId) => ({ listId: liste.id, gameId })), skipDuplicates: true }) : { count: 0 };
+  return { ranges: res.count, raisons };
+}
+
+/** Une passe de veille : lire les sources, ingérer, ranger ce qui me ressemble. */
+export async function releverVeille(prisma, env, { max = 12, avant = Infinity, dryRun = false, log = () => {} } = {}) {
+  const { posts, etat } = await lireSources();
+  const rapport = await ingerer(prisma, posts, env, {
+    max, avant, dryRun, log,
+    // le rangement se fait après, sur toute la mémoire (rangerVeille) : il sait de quelle source vient chaque jeu
+    memoire: "veilleItem", liste: listeVeille, source: "vidéo YouTube ou article de jeu vidéo", garder: () => false,
+  });
+  const rangement = dryRun ? null : await rangerVeille(prisma);
+  // les fiches neuves arrivent avec le prix brut de l'enrichissement (souvent en EUR) :
+  // le relevé ITAD les remet en CHF tout de suite, sans attendre la passe de 5 h 30
+  if (!dryRun && rapport.ajoutes.length && env.ITAD_KEY) {
+    const neufs = await prisma.game.findMany({ where: { titre: { in: rapport.ajoutes } }, select: SELECT_PRIX });
+    await releverPrix(prisma, neufs, env).catch((e) => log(`prix : ${e instanceof Error ? e.message : e}`));
+  }
+  return { ...rapport, etat, rangement };
+}
+
+/**
+ * La découverte du jour : un jeu de la Veille (sinon de Découvertes) que je n'ai pas,
+ * le même toute la journée (tirage déterministe sur la date), le mieux noté en priorité.
+ */
+const rang = ({ g, raison }) => (raison && raison !== "nouveauté repérée" ? 4 : raison ? 2 : 0) + (g.sortieISO ? 1 : 0);
+
+export async function decouverteDuJour(prisma, userId, jour = new Date().toISOString().slice(0, 10)) {
+  const jeux = await prisma.game.findMany({
+    where: {
+      items: { some: { list: { slug: { in: [SLUG_VEILLE, "decouvertes"] } } } },
+      ...(userId ? { ownerships: { none: { userId } } } : {}),
+    },
+    select: {
+      id: true, titre: true, image: true, genre: true, note: true, metacritic: true, steamPct: true, sortieISO: true,
+      dureeVie: true, nbJoueursMax: true, joueursLocalMax: true, joueursOnlineMax: true, modes: true, modesDetail: true,
+      plateformes: true, steamAppId: true, comingSoon: true, prix: true, prixSteam: true, reducPct: true, urlSteam: true,
+      description: true, trailerYoutube: true,
+      items: { select: { list: { select: { slug: true } } } },
+    },
+  });
+  // les jeux déjà rangés dans une de mes listes ne sont plus des découvertes
+  const libres = jeux.filter((g) => g.items.every((i) => [SLUG_VEILLE, "decouvertes"].includes(i.list.slug)));
+  const tries = (libres.length ? libres : jeux)
+    .map((g) => ({ g, raison: gout(g, { fiable: true }) }))
+    // un profil précis (coop, local, solo court) passe avant « nouveauté repérée », une date connue avant l'inconnu
+    .sort((a, b) => (rang(b) - rang(a)) || ((b.g.note ?? b.g.metacritic ?? 0) - (a.g.note ?? a.g.metacritic ?? 0)) || (b.g.sortieISO ?? "").localeCompare(a.g.sortieISO ?? ""))
+    ;
+  // on tire parmi les meilleurs profils seulement (au moins 3 candidats pour varier les jours)
+  const forts = tries.filter((c) => rang(c) >= 4).length;
+  const pool = tries.slice(0, Math.min(30, Math.max(3, forts)));
+  if (!pool.length) return null;
+  let h = 0;
+  for (const c of jour) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const { g, raison } = pool[h % pool.length];
+  const { items, ...jeu } = g;
+  return { ...jeu, raison, depuisVeille: items.some((i) => i.list.slug === SLUG_VEILLE) };
+}

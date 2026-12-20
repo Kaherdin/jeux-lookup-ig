@@ -5,6 +5,7 @@ import { getCatalogue, getGamesMine, getUserLists, getVisibleLists, getPossessio
 import { SiteHeader } from "./site-header";
 import { GamesView } from "./games-view";
 import { AddGamesDialog } from "./add-games-dialog";
+import { DecouverteDuJour } from "./decouverte-du-jour";
 import { Button } from "@/components/ui/button";
 import type { Game } from "@/lib/types";
 
@@ -66,6 +67,7 @@ export async function AllGamesScreen({ scope = "all" }: { scope?: "all" | "mine"
             </Button>
           } />
         </div>
+        {scope === "all" && <DecouverteDuJour userId={user?.id ?? null} />}
         <GamesView
           games={games}
           list={{ id: "all", slug: "", name: titre }}
