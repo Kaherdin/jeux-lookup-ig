@@ -8,6 +8,9 @@ import { InstagramImport } from "@/components/instagram-import";
 import { estAdmin } from "@/lib/admin";
 import { fournisseurs } from "@/lib/auth-providers";
 import { compteDeService } from "@/lib/drive.mjs";
+import { headers } from "next/headers";
+import { cleMcp } from "@/lib/mcp-cle";
+import { CleMcp } from "@/components/cle-mcp";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -53,6 +56,13 @@ export default async function Page() {
           psn={{ jeux: nPsn }}
         />
 
+        <h2 className="mt-8 text-lg font-semibold">Mon assistant (MCP)</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Pour interroger jeux-lookup depuis Claude ou ton assistant : « un jeu coop canapé à moins de 20 CHF »,
+          « qu&apos;est-ce qui est en promo dans mes listes ? », « ajoute Hades à Solo sympa ».
+        </p>
+        <CleMcp cle={cleMcp(user.id)} url={`${await origine()}/api/mcp/mcp`} />
+
         {estAdmin(user) && (
           <>
             <h2 className="mt-8 text-lg font-semibold">Mes découvertes</h2>
@@ -64,4 +74,12 @@ export default async function Page() {
       </main>
     </>
   );
+}
+
+/** l'adresse publique du site, telle que le navigateur l'a demandée */
+async function origine() {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "jeux-lookup-ig.vercel.app";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
 }
