@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
 import { toast } from "sonner";
-import { Loader2, ListPlus, X } from "lucide-react";
+import { Loader2, ListPlus, ListMinus, X } from "lucide-react";
 import { copyToList } from "@/app/actions/games";
 import { createNewList } from "@/app/actions/lists";
 import type { Game } from "@/lib/types";
@@ -17,13 +17,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
  * à la volée (possible aussi sans compte — elle sera alors collaborative).
  */
 export function SelectionBar({
-  games, lists, currentSlug, onClear,
+  games, lists, currentSlug, currentName, onClear, onRemove,
 }: {
   games: Game[];
   lists: { slug: string; name: string }[];
   currentSlug: string;
+  currentName?: string;
   onClear: () => void;
   canManage?: boolean;
+  /** retire la sélection de la liste affichée — absent quand on n'en a pas le droit */
+  onRemove?: () => void;
 }) {
   const router = useRouter();
   const autres = lists.filter((l) => l.slug !== currentSlug);
@@ -88,6 +91,12 @@ export function SelectionBar({
               </>
             )}
             <Button variant="outline" onClick={() => setNouveau(true)}>+ Nouvelle liste</Button>
+            {onRemove && (
+              <Button variant="outline" disabled={busy} onClick={onRemove}
+                className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive sm:ml-auto">
+                <ListMinus className="mr-1 h-4 w-4" /> Retirer de « {currentName ?? "cette liste"} »
+              </Button>
+            )}
           </div>
         )}
 

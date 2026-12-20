@@ -55,7 +55,7 @@ export async function ListScreen({ slug }: { slug: string }) {
         </div>
         <GamesView
           games={games as unknown as Game[]}
-          list={{ id: list.id, slug: list.slug, name: list.name, ownerId: list.ownerId }}
+          list={{ id: list.id, slug: list.slug, name: list.name, ownerId: list.ownerId, filtre: list.filtre }}
           canManage={canManage}
           lists={allLists.map((l) => ({ slug: l.slug, name: l.name }))}
           possessions={possessions}

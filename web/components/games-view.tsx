@@ -1,10 +1,11 @@
 "use client";
 import { useState, useMemo, useEffect, useCallback, useRef, useDeferredValue, memo } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { Search, SlidersHorizontal, X, Check } from "lucide-react";
+import { toast } from "sonner";
+import { Search, SlidersHorizontal, X, Check, ListMinus } from "lucide-react";
 import type { Game, ListMeta } from "@/lib/types";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn, slugifyTitle, gameHref } from "@/lib/utils";
 import { useAction } from "next-safe-action/hooks";
-import { gameDetail } from "@/app/actions/games";
+import { gameDetail, removeManyFromList, copyToList } from "@/app/actions/games";
 import { SelectionBar } from "@/components/selection-bar";
 import { SaveFilterList } from "@/components/save-filter-list";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -247,6 +248,8 @@ export function GamesView({
 
   const [panel, setPanel] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // jeux retirés à l'instant : masqués avant même la réponse du serveur
+  const [masques, setMasques] = useState<Set<string>>(new Set());
   // les ajouts récents remontent en tête ; débrayable, parce que ça bouscule le tri
   const [epingler, setEpingler] = useState(() => sp.get("ep") !== "0");
   /**
@@ -370,7 +373,8 @@ export function GamesView({
   }, [qq, cats, sousTags, platformFilter, active, owned, plages, sansInfo]);
 
   const shown = useMemo(() => {
-    const l = index.filter((it) => keep(it));
+    // un jeu qu'on vient de retirer disparaît tout de suite, sans attendre le serveur
+    const l = index.filter((it) => !masques.has(it.g.id) && keep(it));
     // le tri porte sur TOUTE la liste filtrée, jamais sur une page
     l.sort(faireComparateur({
       sortKey, sortDir,
@@ -378,7 +382,7 @@ export function GamesView({
       parSousType: sortKey === "type" && cats.size > 0,
     }));
     return l;
-  }, [index, keep, sortKey, sortDir, cats, epingler, triExplicite]);
+  }, [index, keep, sortKey, sortDir, cats, epingler, triExplicite, masques]);
 
   // compteurs : seulement quand le panneau est ouvert — inutile de payer 11 passes sinon
   const counts = useMemo(() => {
@@ -480,6 +484,41 @@ export function GamesView({
   const onCheck = useCallback((id: string, c: boolean) => {
     setSelected((prev) => { const n = new Set(prev); c ? n.add(id) : n.delete(id); return n; });
   }, []);
+
+  // ── retirer de la liste : la croix d'une ligne, ou la sélection entière ──
+  // Seulement sur une vraie liste qu'on gère : le catalogue n'a rien à « retirer »,
+  // et une liste-filtre calcule ses jeux elle-même.
+  const router = useRouter();
+  const retirable = canManage && !!list.slug && !list.filtre;
+  const demasquer = useCallback((ids: string[]) => {
+    setMasques((prev) => { const n = new Set(prev); ids.forEach((id) => n.delete(id)); return n; });
+  }, []);
+  const remettre = useAction(copyToList, {
+    onSuccess: ({ input }) => { demasquer(input.ids); toast.success("C'est remis dans la liste."); router.refresh(); },
+    onError: ({ error }) => toast.error(error.serverError ?? "Impossible de remettre ces jeux."),
+  });
+  const retrait = useAction(removeManyFromList, {
+    onSuccess: ({ data, input }) => {
+      const titre = input.ids.length === 1 ? games.find((g) => g.id === input.ids[0])?.titre : null;
+      const quoi = titre ? `« ${titre} » retiré` : `${data?.removed ?? input.ids.length} jeux retirés`;
+      toast.success(`${quoi} de « ${data?.name ?? list.name} ».`, {
+        action: { label: "Annuler", onClick: () => remettre.execute({ ids: input.ids, toSlug: list.slug }) },
+      });
+      router.refresh();
+    },
+    onError: ({ error, input }) => {
+      demasquer(input.ids);
+      toast.error(error.serverError ?? "Impossible de retirer ces jeux.");
+    },
+  });
+  const executerRetrait = retrait.execute;
+  const retirer = useCallback((ids: string[]) => {
+    if (!ids.length) return;
+    setMasques((prev) => new Set([...prev, ...ids]));
+    setSelected((prev) => { const n = new Set(prev); ids.forEach((id) => n.delete(id)); return n; });
+    executerRetrait({ slug: list.slug, ids });
+  }, [executerRetrait, list.slug]);
+  const retirerUn = useCallback((g: Game) => retirer([g.id]), [retirer]);
 
   /**
    * Virtualisation : on ne rend que la vingtaine de lignes visibles, quelle que soit
@@ -783,7 +822,8 @@ export function GamesView({
                   <Row it={it} slug={it.g.listSlug ?? list.slug}
                     possede={showOwned && owned.has(it.key)}
                     checked={selected.has(it.g.id)}
-                    onCheck={onCheck} onOpen={onOpen} />
+                    onCheck={onCheck} onOpen={onOpen}
+                    onRemove={retirable ? retirerUn : undefined} listName={list.name} />
                 </div>
               );
             })}
@@ -814,7 +854,9 @@ export function GamesView({
       </Dialog>
 
       <SelectionBar games={selectedGames} lists={lists} currentSlug={list.slug}
-        onClear={() => setSelected(new Set())} canManage={canManage} />
+        onClear={() => setSelected(new Set())} canManage={canManage}
+        onRemove={retirable ? () => retirer(selectedGames.map((g) => g.id)) : undefined}
+        currentName={list.name} />
     </div>
   );
 }
@@ -973,10 +1015,12 @@ function Thumb({ g, href, onOpen }: { g: Game; href: string; onOpen: () => void 
 // mémoïsée : une frappe ou un clic de filtre ne re-rend que les lignes qui changent
 // vraiment (props toutes primitives, `onCheck` stable côté parent).
 const Row = memo(function Row({
-  it, slug, possede, checked, onCheck, onOpen,
+  it, slug, possede, checked, onCheck, onOpen, onRemove, listName,
 }: {
   it: Indexed; slug: string; possede: boolean; checked: boolean;
   onCheck: (id: string, c: boolean) => void; onOpen: (g: Game) => void;
+  /** absent = pas le droit (catalogue, liste-filtre, liste d'un autre) */
+  onRemove?: (g: Game) => void; listName?: string;
 }) {
   const g = it.g;
   const m = md(g);
@@ -990,9 +1034,17 @@ const Row = memo(function Row({
   const href = gameHref(slug, g.titre);
 
   return (
-    <div className={cn(GRILLE, "items-start border-b px-2.5 py-2.5 transition hover:bg-muted/40", checked && "bg-primary/5")}>
-      <div className="pt-1">
+    <div className={cn(GRILLE, "group/row items-start border-b px-2.5 py-2.5 transition hover:bg-muted/40", checked && "bg-primary/5")}>
+      <div className="flex flex-col items-center gap-2 pt-1">
         <Checkbox checked={checked} onCheckedChange={(c) => onCheck(g.id, !!c)} aria-label={`Sélectionner ${g.titre}`} />
+        {/* retrait en un clic : discret au repos, net au survol ; toujours là au doigt */}
+        {onRemove && (
+          <button type="button" onClick={() => onRemove(g)}
+            title={`Retirer de « ${listName ?? "la liste"} »`} aria-label={`Retirer ${g.titre} de la liste`}
+            className="rounded p-0.5 text-muted-foreground/60 transition hover:bg-destructive/15 hover:text-destructive focus-visible:opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100">
+            <ListMinus className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       <div className="flex min-w-0 items-start gap-3">

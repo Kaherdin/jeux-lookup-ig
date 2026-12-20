@@ -119,6 +119,22 @@ export const deleteGameAction = openActionClient
     return { deleted: true, partout: !!partout };
   });
 
+/**
+ * Retire PLUSIEURS jeux d'une liste d'un coup (sélection cochée, ou la croix d'une
+ * ligne). Les fiches restent au catalogue et dans les autres listes : c'est l'inverse
+ * exact de copyToList, ce qui permet le « Annuler » du toast.
+ * Une liste-filtre n'a pas d'appartenances — on n'y retire rien, on change le filtre.
+ */
+export const removeManyFromList = authActionClient
+  .inputSchema(z.object({ slug: z.string(), ids: z.array(z.string()).min(1).max(300) }))
+  .action(async ({ parsedInput: { slug, ids }, ctx }) => {
+    const list = await assertCanManage(slug, ctx.user);
+    if (list.filtre) throw new Error("Une liste-filtre se met à jour toute seule : change son filtre plutôt.");
+    const res = await prisma.listItem.deleteMany({ where: { listId: list.id, gameId: { in: ids } } });
+    revalidate(slug);
+    return { removed: res.count, slug: list.slug, name: list.name };
+  });
+
 // moteur de découverte IGDB (filtres plateforme / genre / mode / coop local / joueurs / note)
 export const discoverGames = openActionClient
   .inputSchema(z.object({

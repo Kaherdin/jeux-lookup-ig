@@ -108,4 +108,6 @@ export type ListMeta = {
   name: string;
   description?: string | null;
   ownerId?: string | null;
+  /** liste-filtre : ses jeux sont calculés, on ne peut pas en retirer un à la main */
+  filtre?: string | null;
 };
