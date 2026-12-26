@@ -850,6 +850,16 @@ export async function youtubeMeta(url, env = {}) {
   return { id, titre, description, apiError };
 }
 
+/**
+ * Le titre d'une vidéo dit-il plus que le nom du jeu ? « Stepball - Official Trailer » : non, le
+ * nettoyage suffit. « Accroche | Jeu », « Jeu - accroche » ou une phrase entière : oui.
+ */
+export function titreAvecAccroche(titre) {
+  const seul = cleanTitle(titre);
+  return (titre || "").split("|").map(cleanTitle).filter(Boolean).length > 1
+    || /[!?]/.test(titre || "") || /\s[-–—]\s/.test(seul) || seul.split(/\s+/).length > 5;
+}
+
 // Extrait les jeux d'UNE vidéo YouTube.
 //  · vidéo « Top 10 / sélection »  → tous les jeux listés (titre + description, via LLM) ;
 //  · vidéo sur un seul jeu         → le jeu du titre, sans toucher à la description ;
@@ -862,7 +872,18 @@ export async function youtubeVideoGames(url, env) {
 
   const multi = looksLikeMultiGameVideo(titre, description);
   const seul = cleanTitle(titre);
-  if (!multi) return { games: seul ? [seul] : [], multi: false, titreVideo: titre };
+  if (!multi) {
+    // « A Zombie Bunker Survival Sandbox! - DRUDGE » : le titre porte une accroche en plus du jeu.
+    // L'IA dit lequel est le jeu, et on ne garde que ce qui est écrit dans le titre. D'abord le titre
+    // seul (les liens promotionnels de la description la détournent), puis avec la description.
+    let nommes = [];
+    if (titreAvecAccroche(titre)) for (const texte of new Set(["", cleanDescription(description)])) {
+      const lus = await llmExtractGamesFromPost({ titre, texte, source: "vidéo YouTube" }, env);
+      nommes = lus.filter((j) => mots(j).trim() && mots(titre).includes(mots(j)));
+      if (nommes.length) break;
+    }
+    return { games: nommes.length ? nommes : seul ? [seul] : [], multi: false, titreVideo: titre };
+  }
 
   const games = await llmExtractGamesFromPost(
     { titre, texte: cleanDescription(description), source: "vidéo YouTube" }, env
