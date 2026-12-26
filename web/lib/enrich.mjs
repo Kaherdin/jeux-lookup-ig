@@ -101,17 +101,46 @@ export function dice(a, b) {
   return sa + sb ? (2 * inter) / (sa + sb) : 0;
 }
 
+/** Ce que Steam range À CÔTÉ d'un jeu : par type (1 démo, 4 extension, 11 bande-son, 12 bêta), sinon par nom. */
+const TYPES_A_COTE = new Set([1, 4, 11, 12]);
+const NOM_A_COTE = /\b(soundtrack|ost|art ?book|demo|playtest|season pass|dlc|supporter pack|wallpapers?)\b/i;
+/**
+ * Choisit, parmi les résultats de recherche Steam, le JEU dont le nom colle au titre cherché.
+ * La recherche mélange jeux, bandes-son et extensions, et le nom le plus ressemblant est souvent
+ * le mauvais : « Divinity: Original Sin 2 » donnait l'extension « Divine Ascension », et son prix.
+ * - un à-côté n'est gardé que si c'est lui qu'on cherche (nom identique, ou titre qui le dit) ;
+ * - « Titre - sous-titre » vaut le titre, pour un titre d'au moins deux mots ;
+ * - si seule la bande-son ressort, on remonte au jeu dont elle dépend.
+ */
+export function choisirSteam(titre, items) {
+  const nu = (t) => t.replace(/[™®©]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const t = nu(titre);
+  const sousTitre = (nom) => t.includes(" ") && nom.startsWith(t) && /^\s*(?:[-–—]\s|:)/.test(nom.slice(t.length));
+  const score = (i) => Math.max(dice(t, nu(i.name)), sousTitre(nu(i.name)) ? 0.6 : 0);
+  const aCote = (i) => nu(i.name) !== t && !NOM_A_COTE.test(titre) && (TYPES_A_COTE.has(i.type) || NOM_A_COTE.test(i.name));
+  // rejette les faux matchs (asset-flips type « WarOfGods 2 » pour « God of War II ») : seuil de similarité
+  const tries = items.filter((i) => score(i) >= 0.6).sort((x, y) => score(y) - score(x));
+  const jeu = tries.find((i) => !aCote(i));
+  if (jeu) return jeu;
+  const annexe = tries.find((i) => i.parent && NOM_A_COTE.test(i.name));
+  return annexe ? { id: annexe.parent, name: titre } : null;
+}
+/** Type et jeu parent de chaque résultat. Sans réponse de Steam, on se rabat sur les noms. */
+async function typesSteam(items) {
+  const q = { ids: items.map((i) => ({ appid: i.id })), context: { language: LANG, country_code: COUNTRY.toUpperCase() }, data_request: { include_basic_info: true } };
+  const j = await fetch(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(q))}`, { signal: AbortSignal.timeout(8000) })
+    .then((r) => r.json()).catch(() => null);
+  const par = new Map((j?.response?.store_items ?? []).filter((x) => x.success === 1).map((x) => [x.appid, x]));
+  return items.map((i) => ({ id: i.id, name: i.name, type: par.get(i.id)?.type, parent: par.get(i.id)?.related_items?.parent_appid }));
+}
 export async function steamSearch(title) {
   const u = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&l=${LANG}&cc=${COUNTRY}`;
   const j = await fetch(u).then(r => r.json()).catch(() => ({}));
-  const items = (j.items || []).slice(0, 10);
+  // un lot (« sub », « bundle ») a son propre numéro, qui est aussi celui d'un tout autre jeu
+  const items = (j.items || []).filter((i) => !i.type || i.type === "app").slice(0, 10);
   if (!items.length) return null;
-  // prend le meilleur match de NOM (évite un jeu obscur/à-venir mieux classé par Steam)
-  items.sort((a, b) => dice(title, b.name) - dice(title, a.name));
-  const it = items[0];
-  // rejette les faux matchs (asset-flips type « WarOfGods 2 » pour « God of War II ») : seuil de similarité
-  if (dice(title, it.name) < 0.6) return null;
-  return { appid: String(it.id), name: it.name };
+  const it = choisirSteam(title.trim(), await typesSteam(items));
+  return it && { appid: String(it.id), name: it.name };
 }
 const mots = (s) => ` ${(s || "").normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
 /**

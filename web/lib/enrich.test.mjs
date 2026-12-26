@@ -1,6 +1,6 @@
 // Test du rapprochement Steam ↔ IGDB (aucun appel réseau) :
 //   npx tsx lib/enrich.test.mjs
-import { steamEstUnAutreJeu } from './enrich.mjs';
+import { choisirSteam, steamEstUnAutreJeu } from './enrich.mjs';
 
 let echecs = 0;
 const verifie = (nom, ok) => { console.log(`${ok ? '✅' : '❌'} ${nom}`); if (!ok) echecs++; };
@@ -10,5 +10,19 @@ verifie('une édition reste le même jeu', !steamEstUnAutreJeu('Sekiro: Shadows 
 verifie('un ™ collé ne sépare pas le jeu de sa fiche', !steamEstUnAutreJeu('Puyo Puyo Tetris', 'Puyo Puyo™Tetris®', 'Puyo Puyo Tetris'));
 verifie('apostrophe oubliée : même jeu', !steamEstUnAutreJeu('Baldurs Gate 3', "Baldur's Gate 3", "Baldur's Gate 3"));
 verifie('titre inconnu d\'IGDB : on garde Steam', !steamEstUnAutreJeu('Orbitalz', 'Orbital Sea', 'Orbitals'));
+
+const nom = (titre, ...noms) => choisirSteam(titre, noms.map((name, id) => ({ id, name })))?.name ?? null;
+verifie('le jeu passe devant sa bande-son', nom('Probably Stolen', 'Probably Stolen - Cyberpunk Shopkeeper Sim', 'Probably Stolen Soundtrack') === 'Probably Stolen - Cyberpunk Shopkeeper Sim');
+verifie('une démo seule n\'est pas le jeu', nom('Deadzone Rogue 2', 'Deadzone Rogue 2 Demo') === null);
+verifie('une démo cherchée se trouve', nom('Deadzone Rogue 2 Demo', 'Deadzone Rogue 2', 'Deadzone Rogue 2 Demo') === 'Deadzone Rogue 2 Demo');
+verifie('titre d\'un seul mot : pas de sous-titre deviné', nom('Portal', 'Portal: The Very Long Unofficial Story') === null);
+verifie('faux match toujours refusé', nom('God of War II', 'WarOfGods 2') === null);
+
+const id = (titre, ...items) => choisirSteam(titre, items)?.id ?? null;
+verifie('l\'extension ne prend pas la place du jeu', id('Divinity: Original Sin 2',
+  { id: 715950, name: 'Divinity: Original Sin 2 - Divine Ascension', type: 4, parent: 435150 },
+  { id: 435150, name: 'Divinity: Original Sin 2 - Definitive Edition', type: 0 }) === 435150);
+verifie('bande-son seule : on remonte au jeu', id('Big Crown: Showdown', { id: 1005040, name: 'Big Crown®: Showdown - OST', type: 4, parent: 793360 }) === 793360);
+verifie('une extension cherchée par son nom se trouve', id('Pathfinder: Kingmaker — Bloody Mess', { id: 965950, name: 'Pathfinder: Kingmaker — Bloody Mess', type: 4, parent: 640820 }) === 965950);
 
 if (echecs) { console.log(`\n${echecs} échec(s).`); process.exit(1); }
