@@ -138,19 +138,46 @@ export function gout(g, { fiable = false } = {}) {
 const FIABLES = new Set(SOURCES.filter((s) => s.tout).map((s) => s.nom));
 
 /**
- * Range dans « Veille » les jeux relevés qui me ressemblent. Rejouable : il relit toute la
- * mémoire de veille, donc un réglage des goûts s'applique aussi à ce qui a déjà été lu.
- * Ne retire rien — ce que j'ai retiré à la main ne revient pas tant qu'il n'est pas relu.
+ * Un jeu est NEUF si c'est la veille qui l'a fait entrer au catalogue : sa fiche est née
+ * pendant la passe qui l'a cité pour la première fois. Une fiche plus ancienne vient d'une
+ * bibliothèque, d'une liste ou d'un favori — je la connais déjà, elle n'est pas une trouvaille.
+ * La marge couvre la durée d'une passe : la fiche est créée avant que l'article soit mémorisé.
+ */
+const MARGE_PASSE_MS = 30 * 60_000;
+export const estNeuf = (creeLe, premiereMention) => +new Date(creeLe) >= +new Date(premiereMention) - MARGE_PASSE_MS;
+
+/**
+ * Retirer un jeu de « Veille », c'est l'écarter pour de bon : on l'efface de la mémoire de
+ * veille, sinon la passe suivante (qui relit toute cette mémoire) le remettrait. Et si un
+ * autre article le cite plus tard, sa fiche existe déjà : estNeuf() l'écarte.
+ */
+export async function ecarterDeVeille(prisma, gameIds) {
+  const titres = (await prisma.game.findMany({ where: { id: { in: gameIds } }, select: { titre: true } })).map((g) => g.titre);
+  if (!titres.length) return 0;
+  const items = await prisma.veilleItem.findMany({ where: { jeux: { hasSome: titres } }, select: { url: true, jeux: true } });
+  await Promise.all(items.map((i) => prisma.veilleItem.update({ where: { url: i.url }, data: { jeux: i.jeux.filter((t) => !titres.includes(t)) } })));
+  return items.length;
+}
+
+/**
+ * Range dans « Veille » les jeux NEUFS relevés qui me ressemblent. Rejouable : il relit toute
+ * la mémoire de veille, donc un réglage des goûts s'applique aussi à ce qui a déjà été lu.
+ * Ne retire rien de la liste.
  */
 export async function rangerVeille(prisma) {
-  const items = await prisma.veilleItem.findMany({ where: { statut: "jeux" }, select: { auteur: true, jeux: true, traiteLe: true } });
+  const items = await prisma.veilleItem.findMany({ where: { statut: "jeux" }, select: { auteur: true, jeux: true, traiteLe: true }, orderBy: { traiteLe: "asc" } });
   const fiable = new Map();
-  for (const i of items) for (const t of i.jeux) fiable.set(t, (fiable.get(t) ?? false) || FIABLES.has(i.auteur ?? ""));
+  const premiere = new Map();
+  for (const i of items) for (const t of i.jeux) {
+    fiable.set(t, (fiable.get(t) ?? false) || FIABLES.has(i.auteur ?? ""));
+    if (!premiere.has(t)) premiere.set(t, i.traiteLe);
+  }
   if (!fiable.size) return { ranges: 0, raisons: {} };
   const jeux = await prisma.game.findMany({ where: { titre: { in: [...fiable.keys()] } } });
   const raisons = {};
   const ids = [];
   for (const g of jeux) {
+    if (!estNeuf(g.createdAt, premiere.get(g.titre))) continue;
     const r = gout(g, { fiable: fiable.get(g.titre) });
     if (!r) continue;
     raisons[g.titre] = r;
