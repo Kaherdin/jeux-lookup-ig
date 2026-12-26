@@ -28,4 +28,7 @@ verifie('une extension cherchée par son nom se trouve', id('Pathfinder: Kingmak
 verifie('une bande-annonce se lit sans IA', !titreAvecAccroche('Stepball - Official Release Date Trailer (formerly Rabona)') && !titreAvecAccroche('Hades II | Launch Trailer'));
 verifie('une accroche se repère, avant ou après le jeu', ['A Zombie Bunker Survival Sandbox With a LOT To Love! - DRUDGE', 'Fantastic Shady Shopkeeping Simulator | Probably Stolen', 'Shift at Midnight - Everyone Sus Yo', 'Playing Path of Exile 2 Blind as a Brand New Player'].every(titreAvecAccroche));
 
+verifie('une suite n\'est pas le premier jeu', id('Beach Buggy Racing', { id: 1230800, name: 'Beach Buggy Racing 2: Island Adventure', type: 0 }, { id: 1721630, name: 'Beach Buggy Racing 2: Oddball Car Pack', type: 4, parent: 1230800 }) === null);
+verifie('un jeu vendu seul mais rangé en extension se trouve', id('Halo: Combat Evolved', { id: 1064221, name: 'Halo: Combat Evolved Anniversary', type: 4, parent: 976730 }) === 1064221);
+
 if (echecs) { console.log(`\n${echecs} échec(s).`); process.exit(1); }

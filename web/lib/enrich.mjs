@@ -110,7 +110,10 @@ const NOM_A_COTE = /\b(soundtrack|ost|art ?book|demo|playtest|season pass|dlc|su
  * le mauvais : « Divinity: Original Sin 2 » donnait l'extension « Divine Ascension », et son prix.
  * - un à-côté n'est gardé que si c'est lui qu'on cherche (nom identique, ou titre qui le dit) ;
  * - « Titre - sous-titre » vaut le titre, pour un titre d'au moins deux mots ;
- * - si seule la bande-son ressort, on remonte au jeu dont elle dépend.
+ * - « Beach Buggy Racing » n'est pas « Beach Buggy Racing 2 » : une suite est un autre jeu ;
+ * - si seule la bande-son ressort, on remonte au jeu dont elle dépend ;
+ * - un jeu vendu seul peut être rangé en extension d'une collection (« Halo: Combat Evolved Anniversary ») :
+ *   on l'accepte faute de mieux, si son nom est très proche.
  */
 export function choisirSteam(titre, items) {
   const nu = (t) => t.replace(/[™®©]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -119,11 +122,13 @@ export function choisirSteam(titre, items) {
   const score = (i) => Math.max(dice(t, nu(i.name)), sousTitre(nu(i.name)) ? 0.6 : 0);
   const aCote = (i) => nu(i.name) !== t && !NOM_A_COTE.test(titre) && (TYPES_A_COTE.has(i.type) || NOM_A_COTE.test(i.name));
   // rejette les faux matchs (asset-flips type « WarOfGods 2 » pour « God of War II ») : seuil de similarité
-  const tries = items.filter((i) => score(i) >= 0.6).sort((x, y) => score(y) - score(x));
+  const suite = (i) => nu(i.name).startsWith(t) && /^\s+(?:\d{1,2}|i{2,3}|iv|vi{0,3}|ix|x)\b/.test(nu(i.name).slice(t.length));
+  const tries = items.filter((i) => score(i) >= 0.6 && !suite(i)).sort((x, y) => score(y) - score(x));
   const jeu = tries.find((i) => !aCote(i));
   if (jeu) return jeu;
   const annexe = tries.find((i) => i.parent && NOM_A_COTE.test(i.name));
-  return annexe ? { id: annexe.parent, name: titre } : null;
+  if (annexe) return { id: annexe.parent, name: titre };
+  return tries.find((i) => i.type === 4 && !NOM_A_COTE.test(i.name) && score(i) >= 0.7) ?? null;
 }
 /** Type et jeu parent de chaque résultat. Sans réponse de Steam, on se rabat sur les noms. */
 async function typesSteam(items) {
@@ -203,12 +208,23 @@ export async function steamReviews(appid) {
   const u = `https://store.steampowered.com/appreviews/${appid}?json=1&language=all&purchase_type=all&num_per_page=0`;
   const j = await fetch(u).then(r => r.json()).catch(() => null);
   const s = j?.query_summary;
-  if (!s || !s.total_reviews) return null;
+  if (!s) return avisParLot(appid);
+  if (!s.total_reviews) return null;
   return {
     pct: Math.round((100 * s.total_positive) / s.total_reviews),
     count: s.total_reviews,
     desc: s.review_score_desc || "",
   };
+}
+
+// Secours : le 26/12/2026, l'adresse ci-dessus s'est mise à rediriger au lieu de répondre.
+// Le service groupé de la boutique donne les mêmes chiffres.
+async function avisParLot(appid) {
+  const q = { ids: [{ appid: +appid }], context: { language: "french", country_code: COUNTRY }, data_request: { include_reviews: true } };
+  const j = await fetch(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(q))}`)
+    .then((r) => r.json()).catch(() => null);
+  const a = j?.response?.store_items?.[0]?.reviews?.summary_filtered;
+  return a?.review_count ? { pct: a.percent_positive, count: a.review_count, desc: a.review_score_label || "" } : null;
 }
 
 // Joueurs connectés en ce moment (API publique Steam, sans clé) — indicateur de
