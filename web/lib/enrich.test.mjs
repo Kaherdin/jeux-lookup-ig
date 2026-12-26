@@ -1,6 +1,6 @@
 // Test du rapprochement Steam ↔ IGDB (aucun appel réseau) :
 //   npx tsx lib/enrich.test.mjs
-import { choisirSteam, steamEstUnAutreJeu, titreAvecAccroche } from './enrich.mjs';
+import { choisirIgdb, choisirSteam, steamEstUnAutreJeu, titreAvecAccroche } from './enrich.mjs';
 
 let echecs = 0;
 const verifie = (nom, ok) => { console.log(`${ok ? '✅' : '❌'} ${nom}`); if (!ok) echecs++; };
@@ -30,5 +30,11 @@ verifie('une accroche se repère, avant ou après le jeu', ['A Zombie Bunker Sur
 
 verifie('une suite n\'est pas le premier jeu', id('Beach Buggy Racing', { id: 1230800, name: 'Beach Buggy Racing 2: Island Adventure', type: 0 }, { id: 1721630, name: 'Beach Buggy Racing 2: Oddball Car Pack', type: 4, parent: 1230800 }) === null);
 verifie('un jeu vendu seul mais rangé en extension se trouve', id('Halo: Combat Evolved', { id: 1064221, name: 'Halo: Combat Evolved Anniversary', type: 4, parent: 976730 }) === 1064221);
+
+const ig = (igdbId, igdbName, ...steamIds) => ({ igdbId, igdbName, steamIds });
+verifie('deux jeux du même nom : le numéro Steam tranche', choisirIgdb('Against the Storm', '1336490', ig(147519, 'Against the Storm', '1336490'), ig(299731, 'Against the Storm')).igdbId === 147519);
+verifie('une autre édition ne remplace pas le jeu cherché', choisirIgdb('Persona 5', '1687950', ig(114283, 'Persona 5 Royal', '1687950'), ig(9927, 'Persona 5')).igdbId === 9927);
+verifie('même nom mais autre page Steam : ce n\'est pas lui', choisirIgdb('Nebula', '5425390', null, ig(1, 'Nebula', '42')) === null);
+verifie('numéro inconnu d\'IGDB : le nom suffit', choisirIgdb('Kill Fee', '5591630', null, ig(2, 'Kill Fee')).igdbId === 2);
 
 if (echecs) { console.log(`\n${echecs} échec(s).`); process.exit(1); }

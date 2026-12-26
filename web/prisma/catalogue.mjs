@@ -6,13 +6,16 @@ import { toRow } from "../lib/game-row.mjs";
 
 /** identique à lib/store.ts#cleDe et migrate-catalogue.mjs */
 export function cleDe(titre) {
-  return (titre || "")
+  const cle = (titre || "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/[™®©]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
-    .trim() || "sans-titre";
+    .trim();
+  // un titre tout en chinois ou en japonais garde ses propres lettres : sinon ils auraient tous la même clé
+  if (!/[a-z]/.test(cle) && /\p{L}/u.test(titre || "")) return titre.toLowerCase().replace(/[™®©]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return cle || "sans-titre";
 }
 
 /**

@@ -10,6 +10,7 @@
  */
 import { readFileSync } from "node:fs";
 import { PrismaClient } from "@prisma/client";
+import { cleDe } from "./catalogue.mjs";
 
 for (const f of [".env.local", ".env"]) {
   try {
@@ -26,12 +27,6 @@ if (!fichier) { console.error("Usage : node prisma/restore-backup.mjs <fichier.j
 
 const prisma = new PrismaClient({ datasources: { db: { url: process.env.POSTGRES_URL } } });
 
-function cleDe(titre) {
-  return (titre || "")
-    .normalize("NFD").replace(/[̀-ͯ]/g, "")
-    .toLowerCase().replace(/[™®©]/g, "")
-    .replace(/[^a-z0-9]+/g, " ").trim() || "sans-titre";
-}
 function score(g) {
   const champs = [g.igdbId, g.steamAppId, g.image, g.genre, g.univers, g.sortieISO, g.note, g.metacritic,
     g.prix, g.prixSteam, g.modes, g.modesDetail, g.nbJoueurs, g.developpeur, g.editeur, g.description,

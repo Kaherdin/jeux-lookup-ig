@@ -11,7 +11,7 @@
  * Les favoris vont DIRECTEMENT dans Découvertes, sans file de validation : ce sont des
  * publications que j'ai choisi de garder, un signal bien plus fort qu'une chaîne de veille.
  */
-import { llmExtractGamesFromPost, detectMany, instagramGames, hasLLM } from "./enrich.mjs";
+import { llmExtractGamesFromPost, detectMany, instagramGames, jeuDePageSteam, steamAppIdsFrom, hasLLM } from "./enrich.mjs";
 import { toRow } from "./game-row.mjs";
 import { completer } from "./completer.mjs";
 import { codeInstagram } from "./instagram-export.mjs";
@@ -126,14 +126,16 @@ export async function ingerer(prisma, posts, env, {
   const lot = aFaire.slice(0, max);
   rapport.restants = aFaire.length - lot.length;
 
-  // 2. les légendes → des titres (un appel IA par publication, 4 en parallèle)
+  // 2. les légendes → des titres (un appel IA par publication, 4 en parallèle ; aucun pour une page Steam)
   const extraits = [];
   let curseur = 0;
   await Promise.all(Array.from({ length: Math.min(4, lot.length) }, async () => {
     while (curseur < lot.length && Date.now() < avant) {
       const p = lot[curseur++];
       let titres = null;
-      if (p.legende) {
+      if (steamAppIdsFrom(p.url).length) {
+        titres = await jeuDePageSteam(p.url);
+      } else if (p.legende) {
         titres = await llmExtractGamesFromPost({ titre: "", texte: p.legende, source }, env, { strict: true }).catch(() => null);
       } else {
         // ancien format d'export : pas de légende, on la relit sur la publication
@@ -142,7 +144,7 @@ export async function ingerer(prisma, posts, env, {
         titres = r && !r.error ? r.games : null;
       }
       extraits.push({ p, titres });
-      log(`${titres === null ? "⚠️" : titres.length ? "🎮" : "·"} @${p.auteur ?? "?"} ${titres?.join(", ") || (titres ? "aucun jeu" : "IA muette")}`);
+      log(`${titres === null ? "⚠️" : titres.length ? "🎮" : "·"} @${p.auteur ?? "?"} ${titres?.join(", ") || (titres ? "aucun jeu" : "pas de réponse")}`);
     }
   }));
   rapport.restants += lot.length - extraits.length;

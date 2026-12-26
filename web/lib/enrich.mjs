@@ -130,13 +130,30 @@ export function choisirSteam(titre, items) {
   if (annexe) return { id: annexe.parent, name: titre };
   return tries.find((i) => i.type === 4 && !NOM_A_COTE.test(i.name) && score(i) >= 0.7) ?? null;
 }
-/** Type et jeu parent de chaque résultat. Sans réponse de Steam, on se rabat sur les noms. */
-async function typesSteam(items) {
-  const q = { ids: items.map((i) => ({ appid: i.id })), context: { language: LANG, country_code: COUNTRY.toUpperCase() }, data_request: { include_basic_info: true } };
+/** Fiches de boutique (type, jeu parent) par numéro ; null si Steam ne répond pas. */
+async function fichesSteam(ids) {
+  const q = { ids: ids.map((appid) => ({ appid })), context: { language: LANG, country_code: COUNTRY.toUpperCase() }, data_request: { include_basic_info: true } };
   const j = await fetch(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(q))}`, { signal: AbortSignal.timeout(8000) })
     .then((r) => r.json()).catch(() => null);
-  const par = new Map((j?.response?.store_items ?? []).filter((x) => x.success === 1).map((x) => [x.appid, x]));
+  return j?.response?.store_items ? new Map(j.response.store_items.filter((x) => x.success === 1).map((x) => [x.appid, x])) : null;
+}
+/** Type et jeu parent de chaque résultat. Sans réponse de Steam, on se rabat sur les noms. */
+async function typesSteam(items) {
+  const par = (await fichesSteam(items.map((i) => i.id))) ?? new Map();
   return items.map((i) => ({ id: i.id, name: i.name, type: par.get(i.id)?.type, parent: par.get(i.id)?.related_items?.parent_appid }));
+}
+/**
+ * Une page Steam dit exactement de quel jeu elle parle : son numéro suffit, sans IA ni recherche
+ * par nom (« Nebula » donnait « Nebula Flow »). Une extension renvoie à son jeu.
+ * [adresse du jeu] · [] si ce n'est pas un jeu (console, logiciel) · null si Steam ne répond pas.
+ */
+export async function jeuDePageSteam(url) {
+  const id = +steamAppIdsFrom(url)[0];
+  const fiches = await fichesSteam([id]);
+  if (!fiches) return null;
+  const f = fiches.get(id);
+  const jeu = f?.type === 0 ? id : TYPES_A_COTE.has(f?.type) ? f.related_items?.parent_appid : null;
+  return jeu ? [`https://store.steampowered.com/app/${jeu}`] : [];
 }
 export async function steamSearch(title) {
   const u = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&l=${LANG}&cc=${COUNTRY}`;
@@ -245,7 +262,7 @@ async function igdbAuth(env) {
   const j = await fetch(u, { method: "POST" }).then(r => r.json()).catch(() => ({}));
   return (igdbToken = j.access_token || null);
 }
-const IGDB_FIELDS = "name,summary,first_release_date,aggregated_rating,total_rating,total_rating_count,platforms.abbreviation,genres.name,themes.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher,cover.image_id,videos.video_id,url,game_modes.slug,multiplayer_modes.*";
+const IGDB_FIELDS = "name,summary,first_release_date,aggregated_rating,total_rating,total_rating_count,platforms.abbreviation,genres.name,themes.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher,cover.image_id,videos.video_id,url,game_modes.slug,multiplayer_modes.*,external_games.uid,external_games.external_game_source";
 async function igdbQuery(body, env, endpoint = "games") {
   const tok = await igdbAuth(env); if (!tok) return [];
   const j = await fetch(`https://api.igdb.com/v4/${endpoint}`, {
@@ -281,6 +298,7 @@ function igdbShape(g) {
   const joueursMax = Math.max(localMax || 0, onlineMax || 0) || null;
   return {
     igdbId: g.id, igdbName: g.name,
+    steamIds: (g.external_games || []).filter((e) => e.external_game_source === 1).map((e) => String(e.uid)),
     sortieISO: isoFromUnix(g.first_release_date),
     note: g.aggregated_rating ? Math.round(g.aggregated_rating) : null,
     totalRating: g.total_rating ? Math.round(g.total_rating) : null,
@@ -312,6 +330,25 @@ export async function igdbLookup(title, env) {
 export async function igdbById(id, env) {
   const arr = await igdbQuery(`where id = ${Number(id)}; fields ${IGDB_FIELDS}; limit 1;`, env);
   return arr.length ? igdbShape(arr[0]) : null;
+}
+/**
+ * Deux jeux peuvent porter le même nom : « Against the Storm » (2023) prenait la date et le genre
+ * d'un autre, sorti en 2009. Le numéro Steam tranche ; le nom ne sert que si IGDB ignore ce numéro,
+ * ou connaît là une autre édition (« Persona 5 Royal » pour « Persona 5 »).
+ * @param parSteam fiche IGDB reliée à ce numéro Steam · @param parNom fiche trouvée par le titre
+ */
+export function choisirIgdb(titre, appid, parSteam, parNom) {
+  if (parSteam) return parNom && dice(titre, parNom.igdbName) > dice(titre, parSteam.igdbName) ? parNom : parSteam;
+  if (appid && parNom?.steamIds?.length && !parNom.steamIds.includes(String(appid))) return null;
+  return parNom ?? null;
+}
+async function igdbPour(titre, appid, env, parNomP) {
+  const arr = appid ? await igdbQuery(`where external_games.external_game_source = 1 & external_games.uid = "${appid}"; fields ${IGDB_FIELDS}; limit 5;`, env) : [];
+  // ces deux conditions peuvent être remplies par deux boutiques différentes : on revérifie le numéro
+  const parSteam = arr.map(igdbShape).find((g) => g.steamIds.includes(String(appid))) ?? null;
+  // nom identique : la recherche par titre n'apporterait rien
+  if (parSteam && dice(titre, parSteam.igdbName) === 1) return parSteam;
+  return choisirIgdb(titre, appid, parSteam, await (parNomP ?? igdbLookup(titre, env)));
 }
 // développeur / éditeur depuis involved_companies IGDB
 function pickCompany(list, kind) {
@@ -626,8 +663,11 @@ export async function enrichGame(rec, env) {
 
   // résolution de l'appid Steam (nécessaire à Steam/ITAD) — le reste part en parallèle
   // si un ID IGDB est fourni (candidat choisi), on l'épingle au lieu de re-chercher (données cohérentes)
-  const igdbP = rec.igdbId ? igdbById(rec.igdbId, env) : igdbLookup(title, env);
-  if (!appid) { const s = await steamPour(title, env, igdbP); if (s) appid = s.appid; }
+  let igdbP = rec.igdbId ? igdbById(rec.igdbId, env) : appid ? igdbPour(title, appid, env) : igdbLookup(title, env);
+  if (!appid) {
+    const s = await steamPour(title, env, igdbP);
+    if (s) { appid = s.appid; if (!rec.igdbId) igdbP = igdbPour(title, appid, env, igdbP); }
+  }
   const [igdb, steam, reviews, joueursSteam, itadId] = await Promise.all([
     igdbP,
     appid ? steamDetails(appid) : null,

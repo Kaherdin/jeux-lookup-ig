@@ -4,6 +4,7 @@ import { toRow } from "./game-row.mjs";
 import { completer } from "./completer.mjs";
 import { droits, type Acteur } from "./droits";
 import { categorize } from "./categories";
+import { cleDe } from "../prisma/catalogue.mjs";
 
 /**
  * Cache de données partagé entre requêtes. Les listes ne changent qu'à un ajout, un
@@ -28,19 +29,9 @@ export type GameInput = Record<string, unknown> & { titre: string };
 /**
  * Clé d'identité d'un jeu dans le catalogue. Deux écritures d'un même titre
  * (« Halo: Campaign Evolved », « HALO CAMPAIGN EVOLVED ») pointent la même fiche.
- * Doit rester identique à celle de prisma/migrate-catalogue.mjs.
+ * Une seule règle, partagée avec les scripts et l'import automatique.
  */
-export function cleDe(titre: string): string {
-  return (
-    (titre || "")
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
-      .toLowerCase()
-      .replace(/[™®©]/g, "")
-      .replace(/[^a-z0-9]+/g, " ")
-      .trim() || "sans-titre"
-  );
-}
+export { cleDe };
 
 // ─── listes ────────────────────────────────────────────────────────────
 // le compteur porte désormais sur les APPARTENANCES, pas sur des jeux possédés
