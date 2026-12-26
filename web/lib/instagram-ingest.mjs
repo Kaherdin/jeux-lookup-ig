@@ -169,7 +169,13 @@ export async function ingerer(prisma, posts, env, {
   const items = [...postsDe.values()].map(({ q, urls }) => ({ q, reel: [...urls][0] }));
   const catalogue = (await prisma.game.findMany({ select: { titre: true } })).map((g) => g.titre);
   const resolus = [];
-  for (let i = 0; i < items.length && Date.now() < avant; i += PAQUET) {
+  // échéance atteinte : ces publications restent hors mémoire, la passe suivante les relira
+  const aRelire = new Set();
+  for (let i = 0; i < items.length; i += PAQUET) {
+    if (Date.now() >= avant) {
+      for (const { q } of items.slice(i)) for (const u of postsDe.get(q.trim().toLowerCase()).urls) aRelire.add(u);
+      break;
+    }
     const r = await detectMany({ titres: items.slice(i, i + PAQUET) }, env, catalogue);
     if (r.error) continue;
     resolus.push(...(r.games ?? []));
@@ -217,6 +223,7 @@ export async function ingerer(prisma, posts, env, {
 
   // 5. mémoire : aucune de ces publications ne sera relue (sauf échec de l'IA)
   for (const { p, titres } of extraits) {
+    if (aRelire.has(p.url)) continue;
     const retenus = titresParPost.get(p.url) ?? [];
     const statut = titres === null ? "erreur" : !titres.length ? "sans-jeu" : retenus.length ? "jeux" : "non-reconnu";
     if (statut === "erreur") rapport.erreurs++;
@@ -225,7 +232,8 @@ export async function ingerer(prisma, posts, env, {
     rapport.detail.push({ url: p.url, auteur: p.auteur, titres, retenus, statut });
   }
   for (const { p, jeux } of connus) await memoriser(prisma, p, "deja", jeux.map((j) => j.titre), table);
-  rapport.traites = extraits.length + connus.length;
+  rapport.traites = extraits.length - aRelire.size + connus.length;
+  rapport.restants += aRelire.size;
   rapport.dejaAuCatalogue = [...new Set(rapport.dejaAuCatalogue.concat(connus.flatMap((c) => c.jeux.map((j) => j.titre))))];
   return rapport;
 }

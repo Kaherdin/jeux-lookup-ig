@@ -24,4 +24,11 @@ const r = await ingerer(prisma, [post('A'), post('B')], { ANTHROPIC_API_KEY: 'te
 verifie('deux publications citent le même jeu : chacune le garde', [...memoire.values()].every((m) => m.statut === 'jeux' && m.jeux.join() === 'Crimson Moon') && memoire.size === 2);
 verifie('le jeu n\'est compté qu\'une fois', r.dejaAuCatalogue.length === 1 && !r.ajoutes.length);
 
+// l'échéance tombe pendant la lecture par l'IA : les titres n'ont pas été cherchés
+memoire.clear();
+const fetchRapide = globalThis.fetch;
+globalThis.fetch = async (u) => { await new Promise((ok) => setTimeout(ok, 60)); return fetchRapide(u); };
+const tard = await ingerer(prisma, [post('C')], { ANTHROPIC_API_KEY: 'test' }, { avant: Date.now() + 30 });
+verifie('coupée par l\'échéance, une publication sera relue à la passe suivante', memoire.size === 0 && tard.restants === 1 && tard.traites === 0);
+
 if (echecs) { console.log(`\n${echecs} échec(s).`); process.exit(1); }
