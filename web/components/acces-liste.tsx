@@ -8,8 +8,7 @@ import { creerInvitation, revoquerInvitation, changerRole, retirerMembre } from 
 import type { AccesListe } from "@/lib/store";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-
-const date = (iso: string) => new Date(iso).toLocaleDateString("fr-CH", { day: "numeric", month: "long" });
+import { jourFr } from "@/lib/utils";
 
 /**
  * « Qui a accès » — réservé aux admins de la liste. Inviter se fait par lien : on le copie
@@ -89,7 +88,7 @@ export function AccesListeDialog({ slug, nom, acces, moi }: { slug: string; nom:
                 {typeof navigator !== "undefined" && "share" in navigator && (
                   <Button size="sm" variant="secondary" onClick={partager}><Share2 className="mr-1 h-4 w-4" /> Partager</Button>
                 )}
-                <span className="text-xs text-muted-foreground">Valable jusqu&apos;au {date(lien.expireLe)}, 10 personnes. Il ne sera plus affiché ensuite.</span>
+                <span className="text-xs text-muted-foreground">Valable jusqu&apos;au {jourFr(lien.expireLe)}, 10 personnes. Il ne sera plus affiché ensuite.</span>
               </div>
             </div>
           )}
@@ -133,7 +132,7 @@ export function AccesListeDialog({ slug, nom, acces, moi }: { slug: string; nom:
               {acces.invitations.map((i) => (
                 <li key={i.id} className="flex items-center gap-2 px-3 py-2 text-sm">
                   <div className="flex-1 text-xs text-muted-foreground">
-                    Lien {i.role} · {i.utilisations}/{i.max} utilisé(s) · jusqu&apos;au {date(i.expireLe)}
+                    Lien {i.role} · {i.utilisations}/{i.max} utilisé(s) · jusqu&apos;au {jourFr(i.expireLe)}
                   </div>
                   <Button size="sm" variant="ghost" className="text-destructive" disabled={revoquer.isPending}
                     onClick={() => revoquer.execute({ slug, id: i.id })}>

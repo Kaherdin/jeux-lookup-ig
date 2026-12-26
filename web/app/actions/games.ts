@@ -11,6 +11,7 @@ import { fetchSteamLibrary } from "@/lib/steam";
 import { enrichGame, detectAnything, igdbDiscover } from "@/lib/enrich.mjs";
 import { envApis } from "@/lib/api-env.mjs";
 import { recPourRescan } from "@/lib/game-row.mjs";
+import { ecarterDeVeille, SLUG_VEILLE } from "@/lib/veille.mjs";
 import { getCatalogue, getOwnedTitles } from "@/lib/store";
 import { proposer, tropPeu } from "@/lib/selection";
 import { CATEGORIES, PLATEFORME_BY_KEY } from "@/lib/categories";
@@ -110,10 +111,12 @@ export const deleteGameAction = openActionClient
   .action(async ({ parsedInput: { slug, id, partout }, ctx }) => {
     if (partout) {
       assertAdmin(ctx.user);
+      await ecarterDeVeille(prisma, [id]); // avant : il lui faut encore le titre de la fiche
       if (!(await deleteGameEverywhere(id))) throw new Error("Jeu introuvable au catalogue.");
     } else {
       const list = await assertCanManage(slug, ctx.user);
       if (!(await removeFromList(list.id, id))) throw new Error("Jeu introuvable dans cette liste.");
+      if (list.slug === SLUG_VEILLE) await ecarterDeVeille(prisma, [id]);
     }
     revalidate(slug);
     return { deleted: true, partout: !!partout };
@@ -131,6 +134,7 @@ export const removeManyFromList = authActionClient
     const list = await assertCanManage(slug, ctx.user);
     if (list.filtre) throw new Error("Une liste-filtre se met à jour toute seule : change son filtre plutôt.");
     const res = await prisma.listItem.deleteMany({ where: { listId: list.id, gameId: { in: ids } } });
+    if (list.slug === SLUG_VEILLE) await ecarterDeVeille(prisma, ids);
     revalidate(slug);
     return { removed: res.count, slug: list.slug, name: list.name };
   });

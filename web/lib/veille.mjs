@@ -13,19 +13,12 @@ import { releverPrix, SELECT_PRIX } from "./prix.mjs";
 export const SLUG_VEILLE = "veille";
 
 /**
- * Les sources. `tout: true` : chaîne déjà triée sur le volet, chaque vidéo parle d'un jeu
- * à découvrir. Sinon, seuls les articles dont le titre évoque mes goûts sont lus — un site
- * d'actualité publie 50 articles par jour, dont 45 sans intérêt (et un appel IA chacun).
+ * Les sources vivent en base (table veille_source), réglées depuis /admin. `tout: true` :
+ * chaîne déjà triée sur le volet, chaque vidéo parle d'un jeu à découvrir. Sinon, seuls les
+ * articles dont le titre évoque mes goûts sont lus — un site d'actualité publie 50 articles
+ * par jour, dont 45 sans intérêt (et un appel IA chacun).
  */
-export const SOURCES = [
-  { nom: "Splattercat", type: "youtube", id: "UC8nZUXCwCTffxthKLtOp6ng", tout: true },
-  { nom: "Wanderbots", type: "youtube", id: "UC2wac-sRkNMPSFEnaOHCL3g", tout: true },
-  { nom: "Retromation", type: "youtube", id: "UC4Xj6emHTXnKHUq8btUuN6A", tout: true },
-  { nom: "Co-Optimus", type: "youtube", id: "UC7KcRG5w9ZfqR9s0pIzVI0w", tout: true },
-  { nom: "Indie Games Plus", type: "rss", url: "https://www.indiegamesplus.com/feed", tout: true },
-  { nom: "Rock Paper Shotgun", type: "rss", url: "https://www.rockpapershotgun.com/feed" },
-  { nom: "Gamekult", type: "rss", url: "https://www.gamekult.com/feed.xml" },
-];
+export const sourcesActives = (prisma) => prisma.veilleSource.findMany({ where: { active: true }, orderBy: { nom: "asc" } });
 
 /** ce qu'un titre d'article doit évoquer pour valoir un appel IA */
 export const MOTS_GOUT = /co-?op|coop[ée]ratif|local|couch|canap[ée]|split-?screen|[ée]cran partag[ée]|friends|amis|4 joueurs|four players|party|indie|ind[ée]|roguelike|roguelite|platformer|plateforme|metroidvania|hidden gem|p[ée]pite|underrated|cosy|cozy|relax|short|court|demo|d[ée]mo|next fest|wishlist|best .*games|meilleurs jeux|games like/i;
@@ -51,15 +44,47 @@ export function lireFlux(xml) {
   }).filter((x) => x.url && x.titre);
 }
 
+/** Les rayons de la boutique Steam : un titre exact par jeu, sans clé. type 0 = jeu (1 = lot, extension…) */
+export const RAYONS_STEAM = { new_releases: "Steam · nouveautés", top_sellers: "Steam · meilleures ventes" };
+export function lireRayonSteam(json, rayon) {
+  return (json?.[rayon]?.items ?? []).filter((i) => i.type === 0 && i.id && i.name)
+    .map((i) => ({ url: `https://store.steampowered.com/app/${i.id}`, titre: i.name, texte: "Jeu mis en avant sur la boutique Steam.", le: null }));
+}
+
+/** Lit une source ; lève une erreur lisible si elle ne répond pas. */
+export async function lireSource(s) {
+  const url = s.type === "youtube" ? `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(s.ref)}`
+    : s.type === "steam" ? "https://store.steampowered.com/api/featuredcategories?cc=ch&l=french"
+    : s.ref;
+  const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15_000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return s.type === "steam" ? lireRayonSteam(await r.json(), s.ref) : lireFlux(await r.text());
+}
+
+/**
+ * Ce que je colle dans /admin → { type, ref }. Une chaîne YouTube se donne par son adresse
+ * (/@nom, /channel/UC…) : l'identifiant se lit dans la page de la chaîne. Le reste est un flux.
+ */
+export async function reconnaitreSource(texte) {
+  let u;
+  try { u = new URL(texte.trim()); } catch { throw new Error("Colle une adresse complète, avec https://"); }
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Colle une adresse complète, avec https://");
+  if (!/(^|\.)youtube\.com$/.test(u.hostname)) return { type: "rss", ref: u.href };
+  const direct = u.pathname.match(/^\/channel\/(UC[\w-]{22})/)?.[1] ?? u.searchParams.get("channel_id");
+  if (direct) return { type: "youtube", ref: direct };
+  if (!/^\/(@|c\/|user\/)/.test(u.pathname)) throw new Error("Colle l'adresse de la chaîne (youtube.com/@nom), pas celle d'une vidéo.");
+  const r = await fetch(`https://www.youtube.com${u.pathname}`, { headers: { "User-Agent": UA, Cookie: "SOCS=CAI" }, signal: AbortSignal.timeout(15_000) });
+  const id = r.ok ? (await r.text()).match(/"externalId":"(UC[\w-]{22})"/)?.[1] : null;
+  if (!id) throw new Error("Chaîne YouTube introuvable.");
+  return { type: "youtube", ref: id };
+}
+
 /** Toutes les sources → des « publications » au format attendu par ingerer(), les plus récentes d'abord. */
-export async function lireSources({ joursMax = 21, sources = SOURCES } = {}) {
+export async function lireSources({ joursMax = 21, sources }) {
   const depuis = Date.now() - joursMax * 86_400_000;
   const parSource = await Promise.all(sources.map(async (s) => {
-    const url = s.type === "youtube" ? `https://www.youtube.com/feeds/videos.xml?channel_id=${s.id}` : s.url;
     try {
-      const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15_000) });
-      if (!r.ok) return { s, items: [], erreur: `HTTP ${r.status}` };
-      return { s, items: lireFlux(await r.text()) };
+      return { s, items: await lireSource(s) };
     } catch (e) {
       return { s, items: [], erreur: e instanceof Error ? e.message : String(e) };
     }
@@ -69,8 +94,8 @@ export async function lireSources({ joursMax = 21, sources = SOURCES } = {}) {
   for (const { s, items, erreur } of parSource) {
     const gardes = items
       .filter((i) => !i.le || Date.parse(i.le) >= depuis)
-      .filter((i) => s.tout || MOTS_GOUT.test(i.titre));
-    etat.push({ source: s.nom, lus: items.length, retenus: gardes.length, erreur });
+      .filter((i) => s.tout || s.type === "steam" || MOTS_GOUT.test(i.titre));
+    etat.push({ id: s.id, source: s.nom, lus: items.length, retenus: gardes.length, erreur });
     for (const i of gardes) {
       posts.push({ url: i.url, auteur: s.nom, le: i.le, legende: `${i.titre}\n\n${i.texte}`.trim() });
     }
@@ -135,22 +160,49 @@ export function gout(g, { fiable = false } = {}) {
   return null;
 }
 
-const FIABLES = new Set(SOURCES.filter((s) => s.tout).map((s) => s.nom));
+/**
+ * Un jeu est NEUF si c'est la veille qui l'a fait entrer au catalogue : sa fiche est née
+ * pendant la passe qui l'a cité pour la première fois. Une fiche plus ancienne vient d'une
+ * bibliothèque, d'une liste ou d'un favori — je la connais déjà, elle n'est pas une trouvaille.
+ * La marge couvre la durée d'une passe : la fiche est créée avant que l'article soit mémorisé.
+ */
+const MARGE_PASSE_MS = 30 * 60_000;
+export const estNeuf = (creeLe, premiereMention) => +new Date(creeLe) >= +new Date(premiereMention) - MARGE_PASSE_MS;
 
 /**
- * Range dans « Veille » les jeux relevés qui me ressemblent. Rejouable : il relit toute la
- * mémoire de veille, donc un réglage des goûts s'applique aussi à ce qui a déjà été lu.
- * Ne retire rien — ce que j'ai retiré à la main ne revient pas tant qu'il n'est pas relu.
+ * Retirer un jeu de « Veille », c'est l'écarter pour de bon : on l'efface de la mémoire de
+ * veille, sinon la passe suivante (qui relit toute cette mémoire) le remettrait. Et si un
+ * autre article le cite plus tard, sa fiche existe déjà : estNeuf() l'écarte.
+ */
+export async function ecarterDeVeille(prisma, gameIds) {
+  const titres = (await prisma.game.findMany({ where: { id: { in: gameIds } }, select: { titre: true } })).map((g) => g.titre);
+  if (!titres.length) return 0;
+  const items = await prisma.veilleItem.findMany({ where: { jeux: { hasSome: titres } }, select: { url: true, jeux: true } });
+  await Promise.all(items.map((i) => prisma.veilleItem.update({ where: { url: i.url }, data: { jeux: i.jeux.filter((t) => !titres.includes(t)) } })));
+  return items.length;
+}
+
+/**
+ * Range dans « Veille » les jeux NEUFS relevés qui me ressemblent. Rejouable : il relit toute
+ * la mémoire de veille, donc un réglage des goûts s'applique aussi à ce qui a déjà été lu.
+ * Ne retire rien de la liste.
  */
 export async function rangerVeille(prisma) {
-  const items = await prisma.veilleItem.findMany({ where: { statut: "jeux" }, select: { auteur: true, jeux: true, traiteLe: true } });
+  const items = await prisma.veilleItem.findMany({ where: { statut: "jeux" }, select: { auteur: true, jeux: true, traiteLe: true }, orderBy: { traiteLe: "asc" } });
+  // une source coupée reste triée : ses anciennes trouvailles gardent leur crédit
+  const FIABLES = new Set((await prisma.veilleSource.findMany({ where: { tout: true }, select: { nom: true } })).map((s) => s.nom));
   const fiable = new Map();
-  for (const i of items) for (const t of i.jeux) fiable.set(t, (fiable.get(t) ?? false) || FIABLES.has(i.auteur ?? ""));
+  const premiere = new Map();
+  for (const i of items) for (const t of i.jeux) {
+    fiable.set(t, (fiable.get(t) ?? false) || FIABLES.has(i.auteur ?? ""));
+    if (!premiere.has(t)) premiere.set(t, i.traiteLe);
+  }
   if (!fiable.size) return { ranges: 0, raisons: {} };
   const jeux = await prisma.game.findMany({ where: { titre: { in: [...fiable.keys()] } } });
   const raisons = {};
   const ids = [];
   for (const g of jeux) {
+    if (!estNeuf(g.createdAt, premiere.get(g.titre))) continue;
     const r = gout(g, { fiable: fiable.get(g.titre) });
     if (!r) continue;
     raisons[g.titre] = r;
@@ -163,7 +215,11 @@ export async function rangerVeille(prisma) {
 
 /** Une passe de veille : lire les sources, ingérer, ranger ce qui me ressemble. */
 export async function releverVeille(prisma, env, { max = 12, avant = Infinity, dryRun = false, log = () => {} } = {}) {
-  const { posts, etat } = await lireSources();
+  const { posts, etat } = await lireSources({ sources: await sourcesActives(prisma) });
+  if (!dryRun) {
+    const lueLe = new Date();
+    await Promise.all(etat.map((e) => prisma.veilleSource.updateMany({ where: { id: e.id }, data: { lueLe, lus: e.lus, retenus: e.retenus, erreur: e.erreur ?? null } })));
+  }
   const rapport = await ingerer(prisma, posts, env, {
     max, avant, dryRun, log,
     // le rangement se fait après, sur toute la mémoire (rangerVeille) : il sait de quelle source vient chaque jeu

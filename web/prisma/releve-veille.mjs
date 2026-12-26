@@ -6,15 +6,14 @@
  * Usage : node --env-file=.env.local prisma/releve-veille.mjs [--go] [--max 12]
  */
 import { PrismaClient } from "@prisma/client";
-import { releverVeille, lireSources } from "../lib/veille.mjs";
+import { releverVeille } from "../lib/veille.mjs";
 import { envApis } from "../lib/api-env.mjs";
 
 const GO = process.argv.includes("--go");
 const i = process.argv.indexOf("--max");
 const max = i > 0 ? +process.argv[i + 1] : 12;
 const prisma = new PrismaClient();
-const { etat } = await lireSources();
-console.table(etat);
 const r = await releverVeille(prisma, envApis(), { max, dryRun: !GO, log: console.log });
+console.table(r.etat);
 console.log(GO ? "ÉCRIT" : "ESSAI À BLANC", JSON.stringify({ lus: r.traites, restants: r.restants, ajoutes: r.ajoutes, dejaAuCatalogue: r.dejaAuCatalogue, sansJeu: r.sansJeu, nonReconnus: r.nonReconnus, erreurs: r.erreurs }, null, 1));
 await prisma.$disconnect();

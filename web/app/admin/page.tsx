@@ -5,6 +5,8 @@ import { etatCatalogue, COUT_PAR_JEU_USD } from "@/lib/admin-stats";
 import { SiteHeader } from "@/components/site-header";
 import { AdminEnrichissement } from "@/components/admin-enrichissement";
 import { AdminAcces } from "@/components/admin-acces";
+import { AdminSources } from "@/components/admin-sources";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,7 +17,10 @@ export default async function Page() {
   const session = await getSession();
   // une page qui n'existe pas pour qui n'est pas admin, plutôt qu'un refus qui l'annonce
   if (!estAdmin(session?.user)) notFound();
-  const e = await etatCatalogue();
+  const [e, sources] = await Promise.all([
+    etatCatalogue(),
+    prisma.veilleSource.findMany({ orderBy: [{ active: "desc" }, { nom: "asc" }] }),
+  ]);
 
   const tuiles: [string, string, string?][] = [
     ["Jeux au catalogue", n(e.jeux)],
@@ -58,6 +63,12 @@ export default async function Page() {
           de vie, l&apos;envergure et parfois le nombre de joueurs. Tout avance par lots de 8 : ferme l&apos;onglet pour arrêter.
         </p>
         <AdminEnrichissement nues={e.nues} anciennes={e.anciennes} coutParJeu={COUT_PAR_JEU_USD} />
+
+        <h2 className="mt-8 text-lg font-semibold">Sources de veille</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Lues chaque lundi matin. Les jeux neufs qui te ressemblent arrivent dans ta liste « Veille ».
+        </p>
+        <AdminSources sources={sources} />
 
         <h2 className="mt-8 text-lg font-semibold">Favoris Instagram</h2>
         {e.instagram ? (

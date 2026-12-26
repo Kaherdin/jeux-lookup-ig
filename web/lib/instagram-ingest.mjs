@@ -180,7 +180,11 @@ export async function ingerer(prisma, posts, env, {
     const url = g.reel || postDe.get(g.input) || null;
     const post = url ? auteurDe.get(url) : null;
     const cle = cleDe(g.titre);
-    const existant = await prisma.game.findUnique({ where: { cle } });
+    // même fiche Steam = même jeu, quel que soit le titre (« Sekiro™ … - GOTY Edition »)
+    const existant = await prisma.game.findUnique({ where: { cle } })
+      ?? (g.steamAppId ? await prisma.game.findFirst({ where: { steamAppId: String(g.steamAppId) } }) : null);
+    // le titre du CATALOGUE part en mémoire : c'est par lui que la veille retrouve la fiche
+    let titre = existant?.titre;
     if (existant) {
       // déjà au catalogue : on ne touche qu'aux trous (lien de la publication, auteur)
       const maj = completer(existant, { reel: url, createur: post?.auteur ?? null });
@@ -193,8 +197,9 @@ export async function ingerer(prisma, posts, env, {
       const jeu = await prisma.game.create({ data });
       if (garder(jeu)) ids.push(jeu.id);
       rapport.ajoutes.push(jeu.titre);
+      titre = jeu.titre;
     } else continue;
-    if (url) titresParPost.set(url, [...(titresParPost.get(url) ?? []), g.titre]);
+    if (url) titresParPost.set(url, [...(titresParPost.get(url) ?? []), titre]);
   }
   for (const { jeux } of connus) ids.push(...jeux.map((j) => j.id));
   if (ids.length) {

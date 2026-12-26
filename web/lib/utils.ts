@@ -5,6 +5,10 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** « 26 décembre », à l'heure suisse : le serveur, lui, tourne en UTC. */
+export const jourFr = (d: Date | string) =>
+  new Date(d).toLocaleDateString("fr-CH", { day: "numeric", month: "long", timeZone: "Europe/Zurich" });
+
 /**
  * Identifiant d'un jeu dans une URL : « Halo: Campaign Evolved » → « halo-campaign-evolved ».
  * Les jeux n'ont pas de slug en base — on le calcule des deux côtés (lien et recherche),

@@ -104,8 +104,14 @@ const TESTS = {
   async redis() {
     const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
     const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-    if (!url || !token) return absent("Upstash non configuré — AUCUN rate-limit : chaque analyse d'un visiteur coûte des appels facturés.");
-    const { statut, j } = await json(`${url.replace(/\/$/, "")}/ping`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!url || !token) return absent("Upstash non configuré — limite de secours en mémoire, moins sûre : elle ne compte que par instance du serveur.");
+    let rep;
+    try {
+      rep = await json(`${url.replace(/\/$/, "")}/ping`, { headers: { Authorization: `Bearer ${token}` } });
+    } catch {
+      return erreur("la base Upstash ne répond pas (supprimée pour inactivité ?) — limite de secours en mémoire active. Recrée une base dans Vercel → Storage.");
+    }
+    const { statut, j } = rep;
     return j?.result === "PONG" ? ok("rate-limit actif") : erreur(`réponse inattendue (${statut})`);
   },
 

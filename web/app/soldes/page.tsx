@@ -2,14 +2,13 @@ import Link from "next/link";
 import { getSession } from "@/lib/session";
 import { soldesDuJour, type LigneSolde as Ligne } from "@/lib/soldes";
 import { SiteHeader } from "@/components/site-header";
-import { gameHref } from "@/lib/utils";
+import { gameHref, jourFr } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
 /** Les rabais du jour : mes listes d'abord, puis les gros rabais bien notés (lib/soldes.ts). */
 const fmt = (n: number | null | undefined, d = "CHF") =>
   n == null ? "—" : new Intl.NumberFormat("fr-CH", { style: "currency", currency: d }).format(n);
-const jour = (iso: string) => new Date(iso).toLocaleDateString("fr-CH", { day: "numeric", month: "long" });
 
 export default async function SoldesPage() {
   const session = await getSession();
@@ -22,7 +21,7 @@ export default async function SoldesPage() {
       <main className="mx-auto max-w-[1200px] px-4 py-6 pb-24">
         <h1 className="text-2xl font-bold tracking-tight">💸 Soldes du jour</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {total} jeux en promo{releve ? ` · prix relevés le ${jour(releve)}` : ""} · source IsThereAnyDeal (Steam, Epic, GOG…)
+          {total} jeux en promo{releve ? ` · prix relevés le ${jourFr(releve)}` : ""} · source IsThereAnyDeal (Steam, Epic, GOG…)
           {user ? " · ce que tu possèdes déjà est masqué" : ""}
         </p>
 
@@ -76,7 +75,7 @@ function Carte({ g, avecListes }: { g: Ligne; avecListes?: boolean }) {
         </div>
         <div className="text-xs text-muted-foreground">
           {auPlusBas ? <span className="font-semibold text-amber-500">🔥 plus bas historique</span> : <>plus bas : {fmt(p.plusBasHisto, d)}</>}
-          {p.finPromo && <> · jusqu&apos;au {jour(p.finPromo)}</>}
+          {p.finPromo && <> · jusqu&apos;au {jourFr(p.finPromo)}</>}
           {g.note != null && <> · ⭐ {g.note}</>}
         </div>
         {avecListes && <div className="truncate text-xs text-muted-foreground">dans {g.listes.join(", ")}</div>}
