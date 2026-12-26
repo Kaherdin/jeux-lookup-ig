@@ -525,9 +525,15 @@ export async function llmExtractGamesFromPost({ titre, texte, source }, env, { s
 RÈGLES :
 - Ne retiens que les jeux qui font l'objet de la publication (ceux montrés / listés / recommandés).
 - IGNORE : les liens promotionnels, les autres vidéos de la chaîne, les sponsors qui ne sont pas des jeux
-  (VPN, marques, éditeurs), les noms de chaînes, de studios, de consoles, de logiciels, les hashtags de
-  marque et les jeux cités en simple comparaison.
+  (VPN, marques, éditeurs), les noms de chaînes, de studios, de consoles, de logiciels, les hashtags
+  génériques ou d'audience (« #gaming », « #diablo » sous la vidéo d'un autre jeu) et les jeux cités en
+  simple comparaison.
+- Le titre peut n'apparaître QU'UNE fois : isolé en fin de phrase (« … hunting everyone else. Beautiful Light. »),
+  au milieu d'un avis (« my favourite from this list is CONQ »), ou seulement dans un hashtag quand le texte
+  décrit un jeu sans le nommer (« #BigWalk » → « Big Walk »). Garde-le.
 - Un JEU sponsorisé qui fait partie de la sélection (« 2. Sponsored: Sol Mates ») est un jeu présenté : garde-le.
+  De même quand la vidéo entière présente le jeu qui la sponsorise (« This new game… Shoutout to Arkheron for sponsoring »).
+- N'invente jamais un titre : il doit être écrit dans le texte.
 - Rends les titres OFFICIELS exacts (corrige les abréviations : « BOTW » → « The Legend of Zelda: Breath of the Wild »).
 - Ordre d'apparition, sans doublon.
 Réponds UNIQUEMENT par un tableau JSON de chaînes. Aucun jeu → [].`,
@@ -1016,7 +1022,7 @@ export async function detectMany({ text = "", playlist = "", extract = false, ti
           const e2 = await enrichGame({ titre: fixed, reel }, env).catch(() => null);
           if (e2 && (e2.steamAppId || e2.igdbId)) {
             const c2 = canonique(e2, fixed);
-            if (seen.has(c2.toLowerCase())) return { ...e2, titre: c2, duplicate: true };
+            if (seen.has(c2.toLowerCase())) return { ...e2, titre: c2, input: d.input, duplicate: true };
             return { ...e2, titre: c2, input: d.input, source: d.source, duplicate: false, corrected: inp };
           }
         }

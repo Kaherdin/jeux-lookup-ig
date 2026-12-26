@@ -9,6 +9,7 @@
  */
 import { ingerer } from "./instagram-ingest.mjs";
 import { releverPrix, SELECT_PRIX } from "./prix.mjs";
+import { cleDe } from "../prisma/catalogue.mjs";
 
 export const SLUG_VEILLE = "veille";
 
@@ -58,7 +59,11 @@ export async function lireSource(s) {
     : s.ref;
   const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return s.type === "steam" ? lireRayonSteam(await r.json(), s.ref) : lireFlux(await r.text());
+  if (s.type === "steam") return lireRayonSteam(await r.json(), s.ref);
+  const xml = await r.text();
+  // un site refait répond souvent 200 avec une page web à l'adresse de l'ancien flux
+  if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(xml)) throw new Error("ce n'est pas un flux RSS");
+  return lireFlux(xml);
 }
 
 /**
@@ -164,22 +169,25 @@ export function gout(g, { fiable = false } = {}) {
  * Un jeu est NEUF si c'est la veille qui l'a fait entrer au catalogue : sa fiche est née
  * pendant la passe qui l'a cité pour la première fois. Une fiche plus ancienne vient d'une
  * bibliothèque, d'une liste ou d'un favori — je la connais déjà, elle n'est pas une trouvaille.
- * La marge couvre la durée d'une passe : la fiche est créée avant que l'article soit mémorisé.
+ * La marge couvre la durée d'une passe (5 min au plus, maxDuration de la route) : la fiche est
+ * créée avant que l'article soit mémorisé. Pas plus large : les favoris Instagram arrivent 30 min avant.
  */
-const MARGE_PASSE_MS = 30 * 60_000;
+const MARGE_PASSE_MS = 6 * 60_000;
 export const estNeuf = (creeLe, premiereMention) => +new Date(creeLe) >= +new Date(premiereMention) - MARGE_PASSE_MS;
 
 /**
- * Retirer un jeu de « Veille », c'est l'écarter pour de bon : on l'efface de la mémoire de
- * veille, sinon la passe suivante (qui relit toute cette mémoire) le remettrait. Et si un
- * autre article le cite plus tard, sa fiche existe déjà : estNeuf() l'écarte.
+ * Retirer un jeu de « Veille » (ou du catalogue), c'est l'écarter pour de bon. Le refus se garde
+ * dans la mémoire de veille, sous une adresse à lui (« ecarte:<clé> ») : il survit à la fiche, donc
+ * un jeu supprimé partout puis recréé par un nouvel article ne revient pas non plus.
  */
 export async function ecarterDeVeille(prisma, gameIds) {
   const titres = (await prisma.game.findMany({ where: { id: { in: gameIds } }, select: { titre: true } })).map((g) => g.titre);
   if (!titres.length) return 0;
-  const items = await prisma.veilleItem.findMany({ where: { jeux: { hasSome: titres } }, select: { url: true, jeux: true } });
-  await Promise.all(items.map((i) => prisma.veilleItem.update({ where: { url: i.url }, data: { jeux: i.jeux.filter((t) => !titres.includes(t)) } })));
-  return items.length;
+  const r = await prisma.veilleItem.createMany({
+    data: titres.map((t) => ({ url: `ecarte:${cleDe(t)}`, statut: "ecarte", jeux: [t] })),
+    skipDuplicates: true,
+  });
+  return r.count;
 }
 
 /**
@@ -191,6 +199,7 @@ export async function rangerVeille(prisma) {
   const items = await prisma.veilleItem.findMany({ where: { statut: "jeux" }, select: { auteur: true, jeux: true, traiteLe: true }, orderBy: { traiteLe: "asc" } });
   // une source coupée reste triée : ses anciennes trouvailles gardent leur crédit
   const FIABLES = new Set((await prisma.veilleSource.findMany({ where: { tout: true }, select: { nom: true } })).map((s) => s.nom));
+  const ecartes = new Set((await prisma.veilleItem.findMany({ where: { statut: "ecarte" }, select: { jeux: true } })).flatMap((i) => i.jeux.map(cleDe)));
   const fiable = new Map();
   const premiere = new Map();
   for (const i of items) for (const t of i.jeux) {
@@ -202,7 +211,7 @@ export async function rangerVeille(prisma) {
   const raisons = {};
   const ids = [];
   for (const g of jeux) {
-    if (!estNeuf(g.createdAt, premiere.get(g.titre))) continue;
+    if (ecartes.has(cleDe(g.titre)) || !estNeuf(g.createdAt, premiere.get(g.titre))) continue;
     const r = gout(g, { fiable: fiable.get(g.titre) });
     if (!r) continue;
     raisons[g.titre] = r;

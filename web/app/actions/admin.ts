@@ -38,7 +38,7 @@ export const ajouterSource = authActionClient
     const { type, ref } = await reconnaitreSource(adresse);
     const deja = await prisma.veilleSource.findFirst({ where: { OR: [{ type, ref }, { nom }] } });
     if (deja) throw new Error(`« ${deja.nom} » est déjà dans tes sources.`);
-    const items = await lireSource({ type, ref }).catch((e) => { throw new Error(`Cette adresse ne répond pas (${e instanceof Error ? e.message : "erreur"}).`); });
+    const items = await lireSource({ type, ref }).catch((e) => { throw new Error(`Adresse illisible : ${e instanceof Error ? e.message : "erreur"}.`); });
     if (!items.length) throw new Error("Aucune publication à cette adresse : ce n'est pas un flux RSS.");
     await prisma.veilleSource.create({ data: { nom, type, ref, tout } });
     revalidatePath("/admin");

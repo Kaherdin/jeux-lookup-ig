@@ -74,6 +74,8 @@ const ancien = {
   verifie('…et l\'auteur de l\'autre', fusion[0].auteur === 'lunium_');
 }
 
+verifie('une semaine à un seul favori (objet nu, sans tableau) est lue',
+  lireExport({ timestamp: 1784500000, label_values: [{ label: 'URL', value: 'https://www.instagram.com/reel/DgcNwxURI0X/' }] }).length === 1);
 verifie('un contenu inattendu donne une liste vide', lireExport({ autre: 1 }).length === 0 && lireExport(null).length === 0);
 
 const fichier = process.argv[2];

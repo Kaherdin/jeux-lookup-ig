@@ -255,7 +255,7 @@ model VeilleItem {
   auteur     String?
   legende    String?
   sauveLe    DateTime?
-  /// "jeux" | "sans-jeu" | "non-reconnu" | "deja" | "erreur"
+  /// "jeux" | "sans-jeu" | "non-reconnu" | "deja" | "erreur" | "ecarte" (jeu refusé, url « ecarte:<clé> »)
   statut     String
   jeux       String[]
   tentatives Int       @default(1)

@@ -159,9 +159,14 @@ export async function ingerer(prisma, posts, env, {
   }
 
   // 3. les titres → des fiches enrichies (le même moteur que l'ajout manuel)
-  const items = extraits.flatMap(({ p, titres }) => (titres ?? []).map((q) => ({ q, reel: p.url })));
-  const postDe = new Map();
-  for (const it of items) if (!postDe.has(it.q)) postDe.set(it.q, it.reel);
+  // un titre cité par plusieurs publications n'est résolu qu'une fois, puis rendu à CHACUNE
+  const postsDe = new Map();
+  for (const { p, titres } of extraits) for (const q of titres ?? []) {
+    const k = q.trim().toLowerCase();
+    if (!postsDe.has(k)) postsDe.set(k, { q, urls: new Set() });
+    postsDe.get(k).urls.add(p.url);
+  }
+  const items = [...postsDe.values()].map(({ q, urls }) => ({ q, reel: [...urls][0] }));
   const catalogue = (await prisma.game.findMany({ select: { titre: true } })).map((g) => g.titre);
   const resolus = [];
   for (let i = 0; i < items.length && Date.now() < avant; i += PAQUET) {
@@ -177,7 +182,8 @@ export async function ingerer(prisma, posts, env, {
   const titresParPost = new Map();
   const ids = [];
   for (const g of resolus) {
-    const url = g.reel || postDe.get(g.input) || null;
+    const urls = [...(postsDe.get((g.input ?? "").trim().toLowerCase())?.urls ?? (g.reel ? [g.reel] : []))];
+    const url = urls[0] ?? null;
     const post = url ? auteurDe.get(url) : null;
     const cle = cleDe(g.titre);
     // même fiche Steam = même jeu, quel que soit le titre (« Sekiro™ … - GOTY Edition »)
@@ -199,7 +205,7 @@ export async function ingerer(prisma, posts, env, {
       rapport.ajoutes.push(jeu.titre);
       titre = jeu.titre;
     } else continue;
-    if (url) titresParPost.set(url, [...(titresParPost.get(url) ?? []), titre]);
+    for (const u of urls) titresParPost.set(u, [...new Set([...(titresParPost.get(u) ?? []), titre])]);
   }
   for (const { jeux } of connus) ids.push(...jeux.map((j) => j.id));
   if (ids.length) {
