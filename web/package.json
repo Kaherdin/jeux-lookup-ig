@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "prisma generate && prisma migrate deploy && next build",
     "start": "next start",
-    "test": "tsx lib/tri.test.mjs && tsx lib/selection.test.mjs && tsx lib/completer.test.mjs && tsx lib/instagram-export.test.mjs && tsx lib/droits.test.mjs && tsx lib/limite-memoire.test.mjs && tsx lib/veille.test.mjs && tsx lib/instagram-ingest.test.mjs",
+    "test": "tsx lib/tri.test.mjs && tsx lib/selection.test.mjs && tsx lib/completer.test.mjs && tsx lib/instagram-export.test.mjs && tsx lib/droits.test.mjs && tsx lib/limite-memoire.test.mjs && tsx lib/veille.test.mjs && tsx lib/instagram-ingest.test.mjs && tsx lib/enrich.test.mjs",
     "postinstall": "prisma generate",
     "seed": "node prisma/seed.mjs"
   },

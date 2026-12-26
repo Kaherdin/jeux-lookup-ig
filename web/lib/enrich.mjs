@@ -113,6 +113,21 @@ export async function steamSearch(title) {
   if (dice(title, it.name) < 0.6) return null;
   return { appid: String(it.id), name: it.name };
 }
+const mots = (s) => ` ${(s || "").normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+/**
+ * Steam propose un nom APPROCHANT quand le jeu n'y est pas : « Orbitals » (exclusivité Switch 2)
+ * donnait « Orbital Sea ». Si IGDB connaît ce titre exact et que le nom Steam ne le contient pas
+ * (« Sekiro… - GOTY Edition » le contient), la fiche Steam est celle d'un autre jeu.
+ */
+export function steamEstUnAutreJeu(titre, nomSteam, nomIgdb) {
+  return mots(titre) === mots(nomIgdb) && !mots(nomSteam).includes(mots(titre));
+}
+async function steamPour(titre, env, igdb) {
+  const s = await steamSearch(titre);
+  if (!s || mots(s.name) === mots(titre)) return s;
+  const g = await (igdb ?? igdbLookup(titre, env)).catch(() => null);
+  return g && steamEstUnAutreJeu(titre, s.name, g.igdbName) ? null : s;
+}
 export async function steamDetails(appid) {
   const u = `https://store.steampowered.com/api/appdetails?appids=${appid}&cc=${COUNTRY}&l=${LANG}`;
   const j = await fetch(u).then(r => r.json()).catch(() => ({}));
@@ -567,7 +582,7 @@ export async function enrichGame(rec, env) {
   // résolution de l'appid Steam (nécessaire à Steam/ITAD) — le reste part en parallèle
   // si un ID IGDB est fourni (candidat choisi), on l'épingle au lieu de re-chercher (données cohérentes)
   const igdbP = rec.igdbId ? igdbById(rec.igdbId, env) : igdbLookup(title, env);
-  if (!appid) { const s = await steamSearch(title); if (s) appid = s.appid; }
+  if (!appid) { const s = await steamPour(title, env, igdbP); if (s) appid = s.appid; }
   const [igdb, steam, reviews, joueursSteam, itadId] = await Promise.all([
     igdbP,
     appid ? steamDetails(appid) : null,
@@ -899,7 +914,7 @@ export async function instagramGames(url, env) {
 export async function detectLight(input, env) {
   const det = await detectTitle(input, env);
   let titre = det.titre, appid = det.steamAppId || "", name = titre, image = "";
-  if (titre && !appid) { const s = await steamSearch(titre); if (s) { appid = s.appid; name = s.name; } }
+  if (titre && !appid) { const s = await steamPour(titre, env); if (s) { appid = s.appid; name = s.name; } }
   if (appid) { const d = await steamDetails(appid); if (d) { name = d.steamName || name; image = d.header || ""; } }
   return {
     input, source: det.source,
