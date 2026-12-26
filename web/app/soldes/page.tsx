@@ -44,7 +44,7 @@ function Bloc({ titre, sousTitre, vide, jeux, avecListes }: {
       {jeux.length === 0 ? (
         <p className="text-sm text-muted-foreground">{vide}</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {jeux.map((g) => <Carte key={g.id} g={g} avecListes={avecListes} />)}
         </div>
       )}
@@ -65,7 +65,7 @@ function Carte({ g, avecListes }: { g: Ligne; avecListes?: boolean }) {
       <div className="min-w-0 flex-1 space-y-0.5">
         <Link href={gameHref(null, g.titre)} className="block truncate font-bold hover:text-primary hover:underline">{g.titre}</Link>
         <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-bold text-emerald-500">{fmt(p.meilleur, d)}</span>
+          <span className="font-bold text-emerald-700 dark:text-emerald-400">{fmt(p.meilleur, d)}</span>
           {p.regulier != null && <span className="text-xs text-muted-foreground line-through">{fmt(p.regulier, d)}</span>}
           {p.url ? (
             <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
@@ -74,7 +74,7 @@ function Carte({ g, avecListes }: { g: Ligne; avecListes?: boolean }) {
           ) : <span className="text-xs text-muted-foreground">{p.store}</span>}
         </div>
         <div className="text-xs text-muted-foreground">
-          {auPlusBas ? <span className="font-semibold text-amber-500">🔥 plus bas historique</span> : <>plus bas : {fmt(p.plusBasHisto, d)}</>}
+          {auPlusBas ? <span className="font-semibold text-amber-700 dark:text-amber-400">🔥 plus bas historique</span> : <>plus bas : {fmt(p.plusBasHisto, d)}</>}
           {p.finPromo && <> · jusqu&apos;au {jourFr(p.finPromo)}</>}
           {g.note != null && <> · ⭐ {g.note}</>}
         </div>

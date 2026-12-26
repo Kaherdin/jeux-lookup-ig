@@ -16,7 +16,7 @@ export function ListSwitcher({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="max-w-[240px] gap-2">
+        <Button variant="outline" className="max-w-[150px] gap-2 sm:max-w-[240px]">
           <span className="truncate">{currentName}</span>
           <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-60" />
         </Button>

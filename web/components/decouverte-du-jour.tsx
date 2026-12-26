@@ -41,9 +41,10 @@ export async function DecouverteDuJour({ userId }: { userId: string | null }) {
         </Link>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      {/* téléphone : une seule bande à faire glisser, sinon la recherche est à plus d'un écran */}
+      <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:gap-4 md:overflow-visible md:px-0">
         {/* la vedette : bande-annonce si on en a une */}
-        <div className="min-w-0">
+        <div className="w-[78%] min-w-0 shrink-0 snap-start md:w-auto">
           {v.trailerYoutube ? <BandeAnnonce id={v.trailerYoutube} titre={v.titre} image={v.image} />
             : v.image && (
               // eslint-disable-next-line @next/next/no-img-element
@@ -52,18 +53,18 @@ export async function DecouverteDuJour({ userId }: { userId: string | null }) {
           <div className="mt-2.5">
             {v.raison && <p className="text-xs font-semibold uppercase tracking-wide text-primary">{v.raison}</p>}
             <Link href={lienDe(v)} className="text-lg font-bold leading-tight hover:underline">{v.titre}</Link>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {[dateFr(v.sortieISO), noteDe(v) ? `⭐ ${noteDe(v)}` : null, v.dureeVie, v.nbJoueurs ? `${v.nbJoueurs} joueurs` : null, prixDe(v)]
+            <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground md:line-clamp-none">
+              {[dateFr(v.sortieISO), noteDe(v) ? `⭐ ${noteDe(v)}` : null, v.dureeVie, v.nbJoueurs ? `${v.nbJoueurs} joueur${v.nbJoueurs === "1" ? "" : "s"}` : null, prixDe(v)]
                 .filter(Boolean).join(" · ")}
             </p>
-            {v.description && <p className="mt-1 line-clamp-2 text-sm">{v.description}</p>}
+            {v.description && <p className="mt-1 hidden text-sm md:line-clamp-2">{v.description}</p>}
           </div>
         </div>
 
         {/* les quatre autres, en vignettes */}
-        <ul className="grid grid-cols-2 gap-3 self-start">
+        <ul className="contents gap-3 self-start md:grid md:grid-cols-2">
           {autres.map((g) => (
-            <li key={g.id} className="min-w-0">
+            <li key={g.id} className="w-[62%] min-w-0 shrink-0 snap-start md:w-auto">
               <Link href={lienDe(g)} className="group block">
                 {g.image ? (
                   // eslint-disable-next-line @next/next/no-img-element

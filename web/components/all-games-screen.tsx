@@ -62,7 +62,7 @@ export async function AllGamesScreen({ scope = "all" }: { scope?: "all" | "mine"
             <p className="mt-1 text-sm text-muted-foreground">{sousTitre}</p>
           </div>
           <AddGamesDialog trigger={
-            <Button size="lg" className="shrink-0 gap-2 px-6 text-base font-bold shadow-lg shadow-primary/30 transition hover:-translate-y-0.5">
+            <Button size="lg" className="hidden shrink-0 gap-2 sm:inline-flex px-6 text-base font-bold shadow-lg shadow-primary/30 transition hover:-translate-y-0.5">
               <Plus className="h-5 w-5" /> Ajouter des jeux
             </Button>
           } />

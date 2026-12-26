@@ -47,7 +47,7 @@ export async function ListScreen({ slug }: { slug: string }) {
             {acces && user && <AccesListeDialog slug={list.slug} nom={list.name} acces={acces} moi={user.id} />}
             {canAdd && (
               <AddGamesDialog slug={list.slug} trigger={
-                <Button size="lg" className="shrink-0 gap-2 px-6 text-base font-bold shadow-lg shadow-primary/30 transition hover:-translate-y-0.5">
+                <Button size="lg" className="hidden shrink-0 gap-2 sm:inline-flex px-6 text-base font-bold shadow-lg shadow-primary/30 transition hover:-translate-y-0.5">
                   <Plus className="h-5 w-5" /> Ajouter des jeux
                 </Button>
               } />

@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cn, slugifyTitle, gameHref } from "@/lib/utils";
+import { cn, slugifyTitle, gameHref, dateSortie, jourCourt } from "@/lib/utils";
 import { useAction } from "next-safe-action/hooks";
 import { gameDetail, removeManyFromList, copyToList, setProgression } from "@/app/actions/games";
 import { SelectionBar } from "@/components/selection-bar";
@@ -22,7 +22,7 @@ import {
   PLATEFORMES, PLATEFORME_BY_KEY, famillesPlateformes, type CategoryKey,
 } from "@/lib/categories";
 import {
-  https, prixVal, prixPcVal, noteVal, md, TODAY, estRecent, aVenir, estInde, estGrosStudio,
+  https, prixVal, prixPcVal, noteVal, md, aVenir, estInde, estGrosStudio,
   sortieVal, popuVal, fmtNb, dureeVal, SORT_VAL, SORT_DEFDIR, SORT_LABEL, faireComparateur,
 } from "@/lib/tri";
 
@@ -41,7 +41,6 @@ const DiscoverView = dynamic(() => import("@/components/discover-view").then((m)
 const clicSimple = (e: React.MouseEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0);
 
 const noteColor = (n: number) => (n >= 85 ? "#3fb950" : n >= 75 ? "#f5c518" : n >= 60 ? "#ff8c42" : "#f85149");
-const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
 /**
  * Une ligne = une grille, pas un <tr>. Le tableau HTML rendait la virtualisation
@@ -50,22 +49,15 @@ const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", 
  * Les colonnes tombent avec la largeur d'écran : 3 sur mobile, 5 dès md, 8 dès xl (1280 px : en dessous, la vignette et le titre manqueraient de place).
  */
 const GRILLE =
-  "grid grid-cols-[28px_minmax(0,1fr)_56px] gap-2 md:grid-cols-[36px_minmax(0,2fr)_minmax(150px,1fr)_120px_100px] xl:grid-cols-[36px_minmax(0,2fr)_minmax(150px,1fr)_130px_104px_80px_72px_136px]";
+  "grid grid-cols-[28px_minmax(0,1fr)_46px] gap-2 md:grid-cols-[36px_minmax(0,2fr)_minmax(150px,1fr)_120px_100px] xl:grid-cols-[36px_minmax(0,2fr)_minmax(150px,1fr)_130px_104px_80px_72px_136px]";
 /** hauteur approximative d'une ligne, affinée à la mesure */
 const HAUTEUR_LIGNE = 116;
 
 function fmtDate(iso: string | null) {
   if (!iso) return { txt: "", released: false };
-  const p = iso.split("-");
-  const txt = p.length >= 3 ? `${+p[2]} ${MOIS[+p[1] - 1]} ${p[0]}` : p.length === 2 ? `${MOIS[+p[1] - 1]} ${p[0]}` : p[0];
+  const txt = dateSortie(iso);
   const today = new Date().toISOString().slice(0, 10);
   return { txt, released: iso <= today.slice(0, iso.length) };
-}
-/** « 2026-08-14 » → « 14 août » (l'année n'apparaît que si ce n'est pas cette année) */
-function fmtJour(iso: string) {
-  const p = iso.split("-");
-  if (p.length < 3) return iso;
-  return `${+p[2]} ${MOIS[+p[1] - 1].slice(0, 4)}${p[0] === TODAY.slice(0, 4) ? "" : " " + p[0]}`;
 }
 function modesDetailText(g: Game) {
   const d = g.modesDetail ?? {};
@@ -597,8 +589,8 @@ export function GamesView({
   }), [cats, platformFilter, active, plages]);
 
   const onglets: [typeof vue, string][] = [
-    ["collection", `Ma collection (${games.length})`],
-    ["decouvrir", "Découvrir de nouveaux jeux"],
+    ["collection", `${list.id !== "all" ? "Dans la liste" : /mes jeux/i.test(list.name) ? "Ma collection" : "Catalogue"} (${games.length})`],
+    ["decouvrir", "Chercher ailleurs"],
   ];
 
   return (
@@ -631,12 +623,12 @@ export function GamesView({
         {vue === "collection" && (
           <>
             <Select value={sortKey} onValueChange={(v) => changeSort(v)}>
-              <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="flex-1 sm:w-[150px] sm:flex-none"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {Object.entries(SORT_LABEL).map(([k, l]) => <SelectItem key={k} value={k}>Tri : {l}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Button variant="outline" size="icon" title="Inverser le sens"
+            <Button variant="outline" size="icon" title="Inverser le sens" aria-label={`Inverser le tri (${sortDir === 1 ? "croissant" : "décroissant"})`}
               onClick={() => { setTriExplicite(true); setSortDir((d) => -d); }}>{sortDir === 1 ? "▲" : "▼"}</Button>
           </>
         )}
@@ -789,8 +781,8 @@ export function GamesView({
       ) : (
       <>
       {/* une seule ligne : le compte, puis des raccourcis de filtre cliquables */}
-      <div className="flex flex-wrap items-center gap-1.5 text-sm">
-        <span className="mr-1 text-muted-foreground">
+      <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 text-sm [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+        <span className="mr-1 shrink-0 text-muted-foreground">
           <b className="text-foreground">{shown.length}</b> jeu{shown.length > 1 ? "x" : ""}
           {shown.length !== games.length ? ` sur ${games.length}` : ""}
         </span>
@@ -799,7 +791,7 @@ export function GamesView({
           return (
             <button key={r.key} type="button" onClick={() => toggleFilter(r.key)} aria-pressed={on}
               title={on ? "Clique pour retirer ce filtre" : `Ne garder que : ${r.label.replace(/^\S+\s/, "")}`}
-              className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition",
+              className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-xs transition sm:px-2.5 sm:py-1",
                 on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary hover:text-foreground text-muted-foreground")}>
               {r.label} <span className={cn("font-semibold", on ? "" : "text-foreground")}>{r.n}</span>
               {on && <X className="h-3 w-3" />}
@@ -808,7 +800,7 @@ export function GamesView({
         })}
         {hero.length > 0 && (
           <button type="button" onClick={basculerHero} aria-expanded={heroOuvert}
-            className={cn("ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition hover:bg-muted",
+            className={cn("ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs transition hover:bg-muted",
               heroOuvert ? "text-foreground" : "text-muted-foreground")}>
             🔥 À jouer maintenant {heroOuvert ? "▴" : "▾"}
           </button>
@@ -847,7 +839,7 @@ export function GamesView({
             <button className="text-left hover:text-foreground" onClick={() => changeSort("titre")}>Jeu{arrow("titre")}</button>
             <button className="hidden text-left hover:text-foreground md:block" onClick={() => changeSort("type")}>Type{arrow("type")}</button>
             <button className="hidden text-left hover:text-foreground md:block" onClick={() => changeSort("prix")}>Prix{arrow("prix")}</button>
-            <button className="text-left hover:text-foreground" onClick={() => changeSort("note")}>Note{arrow("note")}</button>
+            <button className="whitespace-nowrap text-left hover:text-foreground" onClick={() => changeSort("note")}>Note{arrow("note")}</button>
             <button className="hidden text-left hover:text-foreground xl:block" onClick={() => changeSort("joueurs")}>Joueurs{arrow("joueurs")}</button>
             <button className="hidden text-left hover:text-foreground xl:block" onClick={() => changeSort("duree")}>Durée{arrow("duree")}</button>
             <button className="hidden text-left hover:text-foreground xl:block" onClick={() => changeSort("sortie")}>Sortie{arrow("sortie")}</button>
@@ -1012,12 +1004,16 @@ function EmptyState({ titre, texte, action }: { titre: string; texte: string; ac
   );
 }
 
+function Rabais({ pct }: { pct?: number | null }) {
+  return pct && pct > 0 ? <span className="ml-1 text-orange-700 dark:text-orange-400">-{pct}%</span> : null;
+}
+
 /** popularité sous la note : avis cumulés, et joueurs connectés quand on les a */
 function Popularite({ g }: { g: Game }) {
   const pop = popuVal(g);
   if (!pop && !g.joueursSteam) return null;
   return (
-    <div className="mt-0.5 flex flex-wrap gap-x-1.5 text-[10px] text-muted-foreground">
+    <div className="mt-0.5 hidden flex-wrap gap-x-1.5 text-xs text-muted-foreground md:flex">
       {pop > 0 && <span title={`${pop.toLocaleString("fr-CH")} avis / votes`}>👥 {fmtNb(pop)}</span>}
       {!!g.joueursSteam && <span title="joueurs connectés au moment du scan">🔥 {fmtNb(g.joueursSteam)}</span>}
     </div>
@@ -1108,7 +1104,8 @@ const Row = memo(function Row({
   return (
     <div className={cn(GRILLE, "group/row items-start border-b px-2.5 py-2.5 transition hover:bg-muted/40", checked && "bg-primary/5")}>
       <div className="flex flex-col items-center gap-2 pt-1">
-        <Checkbox checked={checked} onCheckedChange={(c) => onCheck(g.id, !!c)} aria-label={`Sélectionner ${g.titre}`} />
+        {/* la zone tactile déborde de la case : 16 px, c'est trop petit au doigt */}
+        <Checkbox checked={checked} onCheckedChange={(c) => onCheck(g.id, !!c)} className="relative after:absolute after:-inset-x-3 after:-bottom-1 after:-top-4 after:content-['']" aria-label={`Sélectionner ${g.titre}`} />
         {/* retrait en un clic : discret au repos, net au survol ; toujours là au doigt */}
         {onRemove && (
           <button type="button" onClick={() => onRemove(g)}
@@ -1124,37 +1121,41 @@ const Row = memo(function Row({
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <Link href={href} onClick={(e) => { if (clicSimple(e)) { e.preventDefault(); onOpen(g); } }}
-              className="min-w-0 max-w-full truncate text-left text-[15px] font-bold hover:text-primary hover:underline">{g.titre}</Link>
-            {/* statut : des pastilles expliquées au survol, plutôt qu'une colonne entière */}
-            <span className="flex shrink-0 items-center gap-1 text-[13px]">
-              {possede && <span title="déjà dans ma bibliothèque">✔</span>}
-              {g.dispo && <span title="disponible">✅</span>}
-              {(g.gratuit || g.gratuitMention) && <span title={g.gratuit ? "gratuit" : `gratuit — ${g.gratuitMention}`}>🆓</span>}
-              {g.bonPlan && <span title="bon plan">💸</span>}
-              {g.bienNote && <span title="bien noté">⭐</span>}
-              {aVenir(g) && <span title="pas encore sorti">🔜</span>}
-              {estInde(g) && <span title="studio indé">🎨</span>}
-              {estRecent(g) && <span title="ajouté cette semaine">🆕</span>}
-            </span>
+              className="line-clamp-2 min-w-0 max-w-full text-left text-[15px] font-bold leading-snug hover:text-primary hover:underline">{g.titre}</Link>
+            {/* seulement ce que la ligne ne dit pas déjà, et en toutes lettres : la note, le
+                rabais et la date ont leur colonne, et une infobulle n'existe pas au doigt */}
+            {possede && <Tag className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Je l&apos;ai</Tag>}
+            {aVenir(g) && <Tag className="bg-sky-500/15 text-sky-700 dark:text-sky-300">Bientôt</Tag>}
+            {!g.gratuit && g.gratuitMention && <Tag className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" title={g.gratuitMention}>Gratuit un temps</Tag>}
           </div>
-          <div className="truncate text-xs text-muted-foreground">{[g.genre, g.univers].filter(Boolean).join(" · ")}</div>
+          {/* au téléphone la colonne Type n'existe pas : les familles prennent la place des genres */}
+          <div className="truncate text-xs text-muted-foreground md:hidden">{familles.map((c) => c.label).join(" · ") || g.genre}</div>
+          <div className="hidden truncate text-xs text-muted-foreground md:block">{[g.genre, g.univers].filter(Boolean).join(" · ")}</div>
           <div className="flex flex-wrap items-center gap-1">
             {m.solo && <Tag className="bg-violet-500/15 text-violet-700 dark:text-violet-300">🎯 Solo</Tag>}
             {m.coop && <Tag className="bg-teal-500/15 text-teal-700 dark:text-teal-300">👥 Coop</Tag>}
             {m.pvp && <Tag className="bg-pink-500/15 text-pink-700 dark:text-pink-300">⚔️ PvP</Tag>}
             {!m.solo && !m.coop && !m.pvp && m.multi && <Tag className="bg-muted text-muted-foreground">🌐 Multi</Tag>}
             {!!g.plateformes.length && (
-              <span className="truncate text-[11px] text-muted-foreground" title={g.plateformes.join(" · ")}>
-                {g.plateformes.slice(0, 4).join(" · ")}
+              <span className="min-w-[70px] flex-1 truncate text-xs text-muted-foreground" title={g.plateformes.join(" · ")}>
+                {g.plateformes.join(" · ")}
               </span>
             )}
           </div>
+          {/* le prix n'a sa colonne qu'à partir de md : au téléphone il vit ici */}
+          <div className="flex flex-wrap items-baseline gap-x-2 text-[13px] md:hidden">
+            {g.gratuit ? <span className="font-bold text-emerald-700 dark:text-emerald-400">Gratuit</span>
+              : p != null ? <span className="font-bold">{p} {dev}<Rabais pct={g.reducPct} /></span>
+                : g.prixPsn ? <span className="font-bold">PS {g.prixPsn.prix} {g.prixPsn.devise}<Rabais pct={g.prixPsn.reducPct} /></span>
+                  : null}
+            {g.dureeVie && <span className="text-xs text-muted-foreground" title="durée de vie approximative">{g.dureeVie}</span>}
+          </div>
           <Progression g={g} texte={progres} onSave={onProgres} />
-          <div className="flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
-            {detail && <span className="hidden sm:inline">{detail}</span>}
+          <div className="hidden flex-wrap gap-x-2 text-xs text-muted-foreground md:flex">
+            {detail && <span>{detail}</span>}
             {/* sous xl la durée n'a pas de colonne à elle : elle reste dans la ligne de méta */}
             {g.dureeVie && <span className="xl:hidden" title="durée de vie approximative">⏱ {g.dureeVie}</span>}
-            {g.ajouteLe && <span title={`ajouté le ${g.ajouteLe}`}>+ {fmtJour(g.ajouteLe)}</span>}
+            {g.ajouteLe && <span>ajouté le {jourCourt(g.ajouteLe)}</span>}
             {g.urlSteam && <a href={g.urlSteam} target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline">Steam ↗</a>}
             {g.urlPsn && <a href={g.urlPsn} target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline">PS ↗</a>}
             {g.urlStore && g.urlStore !== g.urlSteam && <a href={g.urlStore} target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline">Deal ↗</a>}
@@ -1163,40 +1164,45 @@ const Row = memo(function Row({
       </div>
 
       <div className="hidden flex-wrap gap-1 md:flex">
-        {familles.length ? familles.map((c) => (
-          <Tag key={c.key} className="bg-muted text-foreground" title={c.hint}>{c.emoji} {c.label}</Tag>
-        )) : <span className="text-muted-foreground">—</span>}
+        {familles.length ? <>
+          {familles.slice(0, 3).map((c) => (
+            <Tag key={c.key} className="bg-muted text-foreground" title={c.hint}>{c.emoji} {c.label}</Tag>
+          ))}
+          {familles.length > 3 && (
+            <Tag className="text-muted-foreground" title={familles.slice(3).map((c) => c.label).join(", ")}>+{familles.length - 3}</Tag>
+          )}
+        </> : <span className="text-muted-foreground">—</span>}
       </div>
 
       <div className="hidden whitespace-nowrap text-sm md:block">
-        {g.gratuit ? <span className="font-bold text-emerald-500">Gratuit</span>
+        {g.gratuit ? <span className="font-bold text-emerald-700 dark:text-emerald-400">Gratuit</span>
           : p == null ? (!g.prixPsn && <span className="text-muted-foreground">—</span>) : (
           <>
-            <div className="font-bold">{p} {dev}{g.reducPct > 0 && <span className="ml-1 text-orange-500">-{g.reducPct}%</span>}</div>
-            <div className="text-[11px] text-muted-foreground">{store}</div>
-            {g.prix?.plusBasHisto != null && <div className="text-[11px] text-muted-foreground">bas {g.prix.plusBasHisto} {dev}</div>}
+            <div className="font-bold">{p} {dev}<Rabais pct={g.reducPct} /></div>
+            <div className="text-xs text-muted-foreground">{store}</div>
+            {g.prix?.plusBasHisto != null && <div className="text-xs text-muted-foreground">bas {g.prix.plusBasHisto} {dev}</div>}
           </>
         )}
         {/* le prix console vit sous le prix PC : autre boutique, autre machine, jamais
             comparable — et il reste le seul prix affiché quand le jeu n'est pas sur PC */}
         {g.prixPsn && (
-          <div className={cn("text-[11px]", p == null ? "font-bold text-sm text-foreground" : "text-muted-foreground")}
+          <div className={cn("text-xs", p == null ? "font-bold text-sm text-foreground" : "text-muted-foreground")}
             title="prix relevé sur le PlayStation Store">
             {p == null ? "" : "PS "}{g.prixPsn.prix} {g.prixPsn.devise}
-            {g.prixPsn.reducPct > 0 && <span className="ml-1 text-orange-500">-{g.prixPsn.reducPct}%</span>}
+            <Rabais pct={g.prixPsn.reducPct} />
             {g.prixPsn.plusInclus && <span className="ml-1 text-sky-700 dark:text-sky-300" title="compris dans le PlayStation Plus">PS+</span>}
           </div>
         )}
-        {p == null && g.prixPsn && <div className="text-[11px] text-muted-foreground">PlayStation Store</div>}
+        {p == null && g.prixPsn && <div className="text-xs text-muted-foreground">PlayStation Store</div>}
       </div>
 
       <div className="text-sm">
         {n == null ? <span className="text-muted-foreground">—</span> : (
           <>
             <span className="inline-flex min-w-[34px] items-center justify-center rounded-md px-1.5 py-1 text-[13px] font-extrabold"
-              style={{ background: noteColor(n) + "22", color: noteColor(n) }}>{n}</span>
+              style={{ background: noteColor(n), color: "#111" }}>{n}</span>
             {(g.noteSource || g.steamPct != null) && (
-              <div className="mt-0.5 text-[10px] text-muted-foreground">
+              <div className="mt-0.5 hidden text-xs text-muted-foreground md:block">
                 {/* « Steam 35166 avis » → « Steam » : le compte est juste en dessous */}
                 {(g.noteSource ?? "").replace(/\s*[\d\s]+avis/i, "")}
                 {g.steamPct != null && !/Steam/.test(g.noteSource ?? "") ? ` · 👍 ${g.steamPct}%` : ""}
@@ -1215,7 +1221,7 @@ const Row = memo(function Row({
       </div>
 
       <div className="hidden text-sm xl:block">
-        {txt ? <span className={released ? "font-bold text-emerald-500" : "text-muted-foreground"}>{txt}</span>
+        {txt ? <span className={released ? "" : "font-semibold text-primary"}>{txt}</span>
           : <span className="text-muted-foreground">{g.sortiePrec || "—"}</span>}
       </div>
     </div>

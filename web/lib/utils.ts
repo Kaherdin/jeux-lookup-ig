@@ -5,6 +5,21 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const MOIS_COURT = ["janv.", "févr.", "mars", "avril", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+/** Date de sortie, précise ou non : « 2027-09-14 » → « 14 septembre 2027 », « 2027-09 » → « septembre 2027 ». */
+export function dateSortie(iso: string): string {
+  const [a, m, j] = iso.split("-");
+  return [j && +j, m && MOIS[+m - 1], a].filter(Boolean).join(" ");
+}
+/** « 2026-08-14 » → « 14 août » (l'année n'apparaît que si ce n'est pas cette année) */
+export function jourCourt(iso: string): string {
+  const [a, m, j] = iso.split("-");
+  if (!j) return iso;
+  return `${+j} ${MOIS_COURT[+m - 1]}${a === String(new Date().getFullYear()) ? "" : " " + a}`;
+}
+
 /** « 26 décembre », à l'heure suisse : le serveur, lui, tourne en UTC. */
 export const jourFr = (d: Date | string) =>
   new Date(d).toLocaleDateString("fr-CH", { day: "numeric", month: "long", timeZone: "Europe/Zurich" });

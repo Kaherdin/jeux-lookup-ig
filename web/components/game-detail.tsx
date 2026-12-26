@@ -8,7 +8,7 @@ import { rescanGame, deleteGameAction } from "@/app/actions/games";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
+import { cn, dateSortie } from "@/lib/utils";
 import { GameGallery } from "@/components/game-gallery";
 import { AddToList } from "@/components/add-to-list";
 
@@ -53,7 +53,7 @@ export function GameDetail({
           <h1 className="text-2xl font-bold tracking-tight">{g.titre}</h1>
           <div className="mt-1 text-sm text-muted-foreground">{[g.genre, g.univers].filter(Boolean).join(" · ")}</div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:shrink-0">
           <AddToList gameId={g.id} lists={lists} currentSlug={slug} />
           {canManage && slug && (
           <>
@@ -120,7 +120,7 @@ export function GameDetail({
             🔥 {g.joueursSteam.toLocaleString("fr-CH")} joueurs
           </Badge>
         )}
-        {g.sortieISO && <Badge variant="outline">{g.sortieISO}</Badge>}
+        {g.sortieISO && <Badge variant="outline">{dateSortie(g.sortieISO)}</Badge>}
         {g.plateformes.map((pl, i) => <Badge key={i} variant="secondary">{pl}</Badge>)}
       </div>
 
@@ -165,8 +165,8 @@ export function GameDetail({
         </p>
       )}
 
-      {/* debug : toutes les données brutes (repérer les trous / bugs) */}
-      <DebugPanel g={g} />
+      {/* debug : toutes les données brutes (repérer les trous / bugs), pour l'admin seulement */}
+      {admin && <DebugPanel g={g} />}
     </div>
   );
 }
