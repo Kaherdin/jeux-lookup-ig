@@ -264,3 +264,26 @@ model VeilleItem {
   @@index([statut])
   @@map("veille_item")
 }
+
+/// Une source de la veille, réglable depuis /admin.
+model VeilleSource {
+  id        String    @id @default(cuid())
+  /// aussi l'`auteur` des VeilleItem : c'est par lui qu'on sait si la source est triée
+  nom       String    @unique
+  /// "youtube" | "rss" | "steam"
+  type      String
+  /// identifiant de chaîne, adresse du flux, ou rayon Steam (new_releases, top_sellers)
+  ref       String
+  /// déjà triée sur le volet : tout est lu, et une nouveauté sans note peut passer
+  tout      Boolean   @default(false)
+  active    Boolean   @default(true)
+  /// la dernière relève : quand, combien de publications, ou pourquoi ça a raté
+  lueLe     DateTime?
+  lus       Int?
+  retenus   Int?
+  erreur    String?
+  createdAt DateTime  @default(now())
+
+  @@unique([type, ref])
+  @@map("veille_source")
+}

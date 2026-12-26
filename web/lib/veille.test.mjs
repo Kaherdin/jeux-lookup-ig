@@ -1,6 +1,6 @@
 // Test de « la veille ne propose que du neuf » (base simulée, rien n'est écrit) :
 //   npx tsx lib/veille.test.mjs
-import { ecarterDeVeille, estNeuf, rangerVeille } from './veille.mjs';
+import { ecarterDeVeille, estNeuf, lireRayonSteam, rangerVeille, reconnaitreSource } from './veille.mjs';
 
 let echecs = 0;
 const verifie = (nom, ok) => { console.log(`${ok ? '✅' : '❌'} ${nom}`); if (!ok) echecs++; };
@@ -21,6 +21,7 @@ const veille = [
 ];
 const liste = new Set();
 const prisma = {
+  veilleSource: { findMany: async () => [{ nom: 'Splattercat' }] },
   veilleItem: {
     findMany: async ({ where, orderBy }) => veille
       .filter((i) => (where.statut ? i.statut === where.statut : i.jeux.some((j) => where.jeux.hasSome.includes(j))))
@@ -44,5 +45,15 @@ verifie('les autres jeux du même article restent en mémoire', veille[1].jeux.j
 veille.push({ url: 'c', auteur: 'Splattercat', statut: 'jeux', jeux: ['Neuf'], traiteLe: new Date('2027-01-04T06:32:00Z') });
 await rangerVeille(prisma);
 verifie('même cité par un nouvel article, il ne revient pas', !liste.has('n'));
+
+// les sources : ce que je colle dans /admin (aucun appel réseau dans ces cas)
+const src = async (t) => { const r = await reconnaitreSource(t).catch((e) => e.message); return r.type ? `${r.type} ${r.ref}` : 'refus'; };
+verifie('adresse /channel/UC… → chaîne YouTube', await src('https://www.youtube.com/channel/UC8nZUXCwCTffxthKLtOp6ng/videos') === 'youtube UC8nZUXCwCTffxthKLtOp6ng');
+verifie('une vidéo YouTube est refusée', await src('https://www.youtube.com/watch?v=abc') === 'refus');
+verifie('une autre adresse → flux RSS', await src('https://www.gamekult.com/feed.xml') === 'rss https://www.gamekult.com/feed.xml');
+verifie('un faux youtube.com reste un flux', (await src('https://notyoutube.com/@x')).startsWith('rss '));
+verifie('texte ou protocole douteux : refusé', await src('splattercat') === 'refus' && await src('file:///etc/passwd') === 'refus');
+const rayon = lireRayonSteam({ top_sellers: { items: [{ id: 1, type: 0, name: 'Jeu' }, { id: 2, type: 1, name: 'Lot' }] } }, 'top_sellers');
+verifie('Steam : les jeux seulement, pas les lots', rayon.length === 1 && rayon[0].url.endsWith('/app/1'));
 
 if (echecs) { console.log(`\n${echecs} échec(s).`); process.exit(1); }

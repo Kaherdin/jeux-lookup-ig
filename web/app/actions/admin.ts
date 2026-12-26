@@ -12,6 +12,7 @@ import { toRow, recPourRescan } from "@/lib/game-row.mjs";
 import { rafraichir } from "@/lib/completer.mjs";
 import { FICHES_NUES, limiteAnciennes } from "@/lib/admin-stats";
 import { diagnostiquer } from "@/lib/diagnostics.mjs";
+import { lireSource, reconnaitreSource } from "@/lib/veille.mjs";
 
 /**
  * Teste pour de vrai chaque accès d'API (Steam, IGDB, ITAD, YouTube, Drive, IA, Upstash).
@@ -23,6 +24,35 @@ export const verifierAcces = authActionClient
     assertAdmin(ctx.user);
     if (!(await allow("enrich", `u:${ctx.user.id}`))) throw new Error("Trop de vérifications d'affilée — patiente une minute.");
     return { services: await diagnostiquer(envApis()) };
+  });
+
+/**
+ * Ajoute une source de veille. Elle est lue une fois avant d'être gardée : une adresse qui
+ * n'est pas un flux échouerait en silence chaque lundi.
+ */
+export const ajouterSource = authActionClient
+  .inputSchema(z.object({ adresse: z.string().trim().min(1).max(500), nom: z.string().trim().min(1).max(60), tout: z.boolean() }))
+  .action(async ({ parsedInput: { adresse, nom, tout }, ctx }) => {
+    assertAdmin(ctx.user);
+    if (!(await allow("enrich", `u:${ctx.user.id}`))) throw new Error("Trop d'ajouts d'affilée — patiente une minute.");
+    const { type, ref } = await reconnaitreSource(adresse);
+    const deja = await prisma.veilleSource.findFirst({ where: { OR: [{ type, ref }, { nom }] } });
+    if (deja) throw new Error(`« ${deja.nom} » est déjà dans tes sources.`);
+    const items = await lireSource({ type, ref }).catch((e) => { throw new Error(`Cette adresse ne répond pas (${e instanceof Error ? e.message : "erreur"}).`); });
+    if (!items.length) throw new Error("Aucune publication à cette adresse : ce n'est pas un flux RSS.");
+    await prisma.veilleSource.create({ data: { nom, type, ref, tout } });
+    revalidatePath("/admin");
+    return { nom, publications: items.length };
+  });
+
+/** Met une source en pause ou la relance. On ne supprime pas : son historique garde un sens. */
+export const activerSource = authActionClient
+  .inputSchema(z.object({ id: z.string(), active: z.boolean() }))
+  .action(async ({ parsedInput: { id, active }, ctx }) => {
+    assertAdmin(ctx.user);
+    await prisma.veilleSource.update({ where: { id }, data: { active } });
+    revalidatePath("/admin");
+    return { active };
   });
 
 /** jeux enrichis par appel : 4 en parallèle, ~20 s — large marge sous la coupure de 60 s */
