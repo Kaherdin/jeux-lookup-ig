@@ -239,7 +239,7 @@ export async function releverVeille(prisma, env, { max = 12, avant = Infinity, d
   // le relevé ITAD les remet en CHF tout de suite, sans attendre la passe de 5 h 30
   if (!dryRun && rapport.ajoutes.length && env.ITAD_KEY) {
     const neufs = await prisma.game.findMany({ where: { titre: { in: rapport.ajoutes } }, select: SELECT_PRIX });
-    await releverPrix(prisma, neufs, env).catch((e) => log(`prix : ${e instanceof Error ? e.message : e}`));
+    await releverPrix(prisma, neufs, env).catch((e) => console.error(`[releve-veille] prix non relevés : ${e instanceof Error ? e.message : e}`));
   }
   return { ...rapport, etat, rangement };
 }

@@ -18,11 +18,20 @@ const API = "https://api.isthereanydeal.com";
 const STEAM_SHOP = 61;
 const LOT_PRIX = 200;
 
-async function post(chemin, key, corps) {
+/**
+ * Juste après une relève, ITAD vient de recevoir des dizaines d'appels et peut refuser le suivant
+ * (429) : on attend et on réessaie, deux fois au plus, sinon tous les prix neufs restent en euros.
+ */
+async function post(chemin, key, corps, essais = 2) {
   const sep = chemin.includes("?") ? "&" : "?";
   const r = await fetch(`${API}${chemin}${sep}key=${key}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps),
   });
+  if (!r.ok && essais > 0 && (r.status === 429 || r.status >= 500)) {
+    const attente = Number(r.headers.get("retry-after") ?? 10);
+    await new Promise((ok) => setTimeout(ok, Math.min(Number.isFinite(attente) ? attente : 10, 30) * 1000));
+    return post(chemin, key, corps, essais - 1);
+  }
   if (!r.ok) throw new Error(`ITAD ${chemin} → ${r.status}`);
   return r.json();
 }
